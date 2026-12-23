@@ -35,7 +35,7 @@ const parseSong = (s: Song) => ({ lead: s.lead.split(/\s+/), bass: s.bass.split(
 
 export class Sound {
   ctx: AudioContext | null = null;
-  private master!: DynamicsCompressorNode;
+  master: DynamicsCompressorNode | null = null;
   private music!: GainNode;
   private noise!: AudioBuffer;
   song: SongId | null = null;
@@ -102,7 +102,7 @@ export class Sound {
   duck(on: boolean) { if (on !== this.ducked) { this.ducked = on; this.level(); } }
   level() {
     if (!this.ctx) return;
-    this.master.threshold.value = -14;
+    this.master!.threshold.value = -14;
     this.music.gain.setTargetAtTime(!this.song || this.paused ? 0 : this.musicVolume * (this.ducked ? 0.18 : 0.75), this.ctx.currentTime, 0.06);
   }
 
@@ -164,7 +164,7 @@ export class Sound {
     if (!this.ctx || this.ctx.state !== 'running' || !this.effectVolume) return;
     const t = this.ctx.currentTime;
     const v = this.effectVolume;
-    const out = this.master;
+    const out = this.master!;
     const seq = (ns: string[], gap: number, len: number, vol: number, type: OscillatorType = 'triangle') => ns.forEach((n, i) => this.tone(hz(n), t + i * gap, len, vol * v, type, out));
     if (id === 'pop') this.tone(420, t, 0.08, 0.16 * v, 'sine', out, 840);
     else if (id === 'tada') seq(['C5', 'E5', 'G5', 'C6'], 0.07, 0.25, 0.16);
@@ -182,7 +182,7 @@ export class Sound {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const n = Math.min(9, line.replace(/[^가-힣]/g, '').length);
     const base = 380 + ((seed * 47) % 160);
-    for (let i = 0; i < n; i++) this.tone(base * (1 + ((line.charCodeAt(i) || 0) % 7) * 0.04), this.ctx.currentTime + i * 0.125, 0.07, 0.13 * this.effectVolume, 'triangle', this.master, base * 1.12);
+    for (let i = 0; i < n; i++) this.tone(base * (1 + ((line.charCodeAt(i) || 0) % 7) * 0.04), this.ctx.currentTime + i * 0.125, 0.07, 0.13 * this.effectVolume, 'triangle', this.master!, base * 1.12);
   }
 }
 const CHORDS: Record<string, [string, string, string]> = { C: ['C4', 'E4', 'G4'], F: ['F4', 'A4', 'C5'], G: ['G4', 'B4', 'D5'], Am: ['A4', 'C5', 'E5'], Dm: ['D4', 'F4', 'A4'], Em: ['E4', 'G4', 'B4'], D: ['D4', 'F#4', 'A4'], 'A#': ['A#4', 'D5', 'F5'] };

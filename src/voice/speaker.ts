@@ -1,9 +1,19 @@
-// 아이들 목소리. 한국어 음성이 없으면 짧은 옹알이 소리를 낸다.
+// 아이들 목소리. 미리 만든 아이 목소리를 먼저 쓰고, 없으면 브라우저 음성, 그것도 없으면 옹알이 소리를 낸다.
 import type { Sound } from '../play/music';
 import type { Gender } from '../settings/roster';
+import { clip } from './clips';
 import { pickLine, type Line, type Mood } from './lines';
 
-export interface Who { seed: number; shy: number; gender: Gender | null }
+export interface Who {
+  seed: number; shy: number; gender: Gender | null;
+  /** 같은 성별 가운데 몇 번째 아이인지. 서로 다른 목소리를 나눠 준다. */
+  nth: number;
+}
+const CAST = { girl: ['g1', 'g2'], boy: ['b1', 'b2'], any: ['g1', 'b1', 'g2', 'b2'] } as const;
+/** 같은 목소리를 나눠 쓰는 아이끼리 높이를 조금씩 달리한다. */
+const TUNE = [1, 1.06, 0.945, 1.1, 0.91];
+/** 미리 만든 소리의 크기. 소곤거림과 울음은 말소리에 이미 기분이 담겨 있다. */
+const LOUD: Partial<Record<Mood, number>> = { whisper: 0.55, sleepy: 0.8, shy: 0.8, sad: 0.9 };
 
 /** 기분에 따라 달라지는 높이, 빠르기, 크기 */
 const FEEL: Record<Mood, { pitch: number; rate: number; volume: number }> = {
@@ -33,6 +43,32 @@ export class Speaker {
   }
   get busy() { return performance.now() < this.quietUntil; }
 
+  private playing: { from: number; gain: GainNode }[] = [];
+  private playClip(text: string, mood: Mood, who: Who): number | null {
+    const { ctx } = this.sound;
+    if (!ctx || ctx.state !== 'running') return null;
+    const cast = CAST[who.gender ?? 'any'];
+    const c = clip(cast[who.nth % cast.length], mood, text);
+    if (!c) return null;
+    const rate = TUNE[Math.floor(who.nth / cast.length) % TUNE.length];
+    const gain = ctx.createGain();
+    gain.gain.value = this.volume * (LOUD[mood] ?? 1) * (1 - who.shy * 0.25);
+    gain.connect(this.sound.master!);
+    // 둘까지는 함께 말해도 되지만 셋이 겹치면 가장 먼저 말한 아이가 멈춘다.
+    const now = { from: performance.now(), gain };
+    this.playing.push(now);
+    if (this.playing.length > 2) this.playing.shift()!.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
+    void ctx.decodeAudioData(c.bytes).then((buffer) => {
+      const s = ctx.createBufferSource();
+      s.buffer = buffer;
+      s.playbackRate.value = rate;
+      s.connect(gain);
+      s.onended = () => { gain.disconnect(); this.playing = this.playing.filter((p) => p !== now); };
+      s.start();
+    }, () => { this.playing = this.playing.filter((p) => p !== now); });
+    return c.secs / rate;
+  }
+
   private voiceFor(g: Gender | null) {
     const man = this.voices.find((v) => MAN.test(v.name));
     const woman = this.voices.find((v) => !MAN.test(v.name));
@@ -41,8 +77,13 @@ export class Speaker {
 
   /** 말하는 데 걸리는 시간(초)을 돌려준다. */
   say(line: Line, who: Who, teacher = '선생님'): number {
-    const { text, mood } = pickLine(line);
+    const { text, mood } = pickLine(line, teacher === '선생님' ? undefined : /선생님/);
     const words = teacher === '선생님' ? text : text.replaceAll('선생님', teacher);
+    const clipped = this.volume > 0 && words === text ? this.playClip(text, mood, who) : null;
+    if (clipped !== null) {
+      this.quietUntil = Math.max(this.quietUntil, performance.now() + clipped * 1000 + 350);
+      return clipped;
+    }
     const feel = FEEL[mood];
     const secs = 0.45 + (words.replace(/[^가-힣]/g, '').length * 0.15) / feel.rate;
     if (this.volume <= 0) return secs;

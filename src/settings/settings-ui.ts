@@ -129,7 +129,7 @@ export class SettingsUi {
       el('hr'),
       el('h3', {}, f.name),
       this.rename(f, update),
-      el('div', { class: 'row spread' }, '성별', genderPick(f.name, f.gender, (g) => { f.gender = g; kid.gender = g; this.store(); kid.wear(game.lookOf(kid)); this.draw(); })),
+      el('div', { class: 'row spread' }, '성별', genderPick(f.name, f.gender, (g) => { f.gender = g; kid.gender = g; this.store(); kid.wear(game.lookOf(kid)); this.draw(); }), el('button', { onclick: () => { game.sound.unlock(); game.say(kid, '우리 이름표 보세요'); } }, '목소리 듣기')),
       el('label', { class: 'row' }, '머리 모양', this.select('hair', HAIR_IDS.map((h) => [h, HAIR_NAMES[h] ?? h]), kid.look.hair, (v) => look('hair', v))),
       el('div', { class: 'row' }, '머리 색', el('span', { class: 'dots' }, ...HAIR_COLORS.map((c) => el('button', { class: kid.look.hairColor === c ? 'dot on' : 'dot', style: `background:${c}`, 'aria-label': '머리 색', onclick: () => look('hairColor', c) })))),
       el('div', { class: 'row' }, '윗옷 색', el('span', { class: 'dots' }, ...PAINTS.map((p) => el('button', { class: kid.look.colors.top === p.color ? 'dot on' : 'dot', style: `background:${p.color}`, 'aria-label': p.id, onclick: () => { const l = game.lookOf(kid); f.look = { ...l, colors: { ...l.colors, top: p.color } }; f.outfitColor = p.color; this.store(); kid.wear(game.lookOf(kid)); this.draw(); } })))),

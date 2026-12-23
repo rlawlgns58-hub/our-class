@@ -91,9 +91,12 @@ export const LINES = {
 export type Line = keyof typeof LINES;
 
 const last = new Map<Line, number>();
-/** 같은 말을 잇달아 하지 않게 고른다. */
-export function pickLine(line: Line): { text: string; mood: Mood; n: number } {
-  const { mood, say } = LINES[line];
+/** 같은 말을 잇달아 하지 않게 고른다. avoid에 걸리는 말은 다른 말이 있으면 피한다. */
+export function pickLine(line: Line, avoid?: RegExp): { text: string; mood: Mood; n: number } {
+  const { mood } = LINES[line];
+  const all: string[] = LINES[line].say;
+  const calm = avoid ? all.filter((s) => !avoid.test(s)) : all;
+  const say = calm.length ? calm : all;
   let n = Math.floor(Math.random() * say.length);
   if (say.length > 1 && n === last.get(line)) n = (n + 1) % say.length;
   last.set(line, n);

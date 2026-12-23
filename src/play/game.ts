@@ -160,7 +160,7 @@ export class Game {
     this.director.on(kids, 6);
     this.say(kids[0], '저요?');
   }
-  say(k: Kid, line: Line) { k.talkUntil = k.clock + this.speaker.say(line, { seed: k.seed, shy: k.nature.shy, gender: k.gender }, this.teacher); }
+  say(k: Kid, line: Line) { k.talkUntil = k.clock + this.speaker.say(line, { seed: k.seed, shy: k.nature.shy, gender: k.gender, nth: this.kids.filter((o) => o.id < k.id && o.gender === k.gender).length }, this.teacher); }
 
   byName(names: string[]) { return names.map((n) => this.kids.find((k) => k.name === n)).filter((k): k is Kid => !!k); }
   remember(kids: Kid[]) {
