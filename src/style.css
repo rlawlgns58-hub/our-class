@@ -89,6 +89,9 @@ label.row{justify-content:space-between}
 .marks i{font-style:normal;font-size:14px}
 .marks .ok{background:#bfe5c6}.marks .no{background:#f8c9bd}
 .gate form{display:flex;gap:8px;margin:12px 0}.gate input{flex:1;font-size:24px}
+.spread{justify-content:space-between}
+.who:empty{display:none}.who{max-height:264px;overflow:auto;margin:4px 0 12px;border-top:2px solid var(--line)}
+.who .row{padding:4px 0;min-height:52px}.row .chips button{color:inherit}.row .chips .on{color:#fff}
 .check{display:flex;gap:12px;align-items:center;min-height:44px}
 .setup textarea{width:100%;min-height:84px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;resize:vertical;background:#fff;-webkit-user-select:text;user-select:text}
 

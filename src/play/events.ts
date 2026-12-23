@@ -7,6 +7,7 @@
 import type * as THREE from 'three';
 import type { Kid } from '../kids/kid';
 import { PROPS } from '../world/props';
+import type { Line } from '../voice/lines';
 import type { Game } from './game';
 
 export type Fair = 'cry' | 'fight' | 'spill' | 'fall';
@@ -47,10 +48,10 @@ const put = (g: Game, h: Happening, o: THREE.Object3D, x: number, y: number, z: 
   h.props.push(o);
   return o;
 };
-const thanks = (g: Game, k: Kid, line: string, anim = 'cheer') =>
+const thanks = (g: Game, k: Kid, line: Line | '', anim = 'cheer') =>
   k.order([{ anim, secs: 1.8, face: 'joy', yaw: 0, say: line }], 'event');
 /** 옆 친구가 다가와 돕는다. */
-const callHelper = (g: Game, h: Happening, anim: string, prop?: 'tissue', line = '괜찮아?') => {
+const callHelper = (g: Game, h: Happening, anim: string, prop?: 'tissue', line: Line = '괜찮아?') => {
   const who = h.kids[0];
   const f = g.nearest(who, (k) => !k.busy && !h.kids.includes(k));
   if (!f) return;
@@ -74,7 +75,7 @@ export const EVENTS: EventDef[] = [
           start: () => ['#f0785a', '#ffc94d', '#5aa9e6', '#7cc47f', '#b79be8'].forEach((c, i) => put(g, h, PROPS.cube(c), k.x + Math.sin(k.yaw) * 0.42, 0.08 + i * 0.16, k.z + Math.cos(k.yaw) * 0.42, k)),
           end: () => { if (h.solved) return; h.flag = true; h.t = 0; g.sound.effect('crash'); g.director.notice(h.kids); },
         },
-        { anim: 'cry', secs: LONG, face: 'cry', say: '으앙, 무너졌어요' },
+        { anim: 'cry', secs: LONG, face: 'cry', say: '무너졌어요' },
       ], 'event');
     },
     tick(g, h) {
@@ -129,7 +130,7 @@ export const EVENTS: EventDef[] = [
       k.order([
         { go: { ...p, yaw: 0 } },
         { anim: 'drink', secs: 1.6, face: 'happy', yaw: 0, end: () => { g.hold(k, null); if (h.solved) return; g.sound.effect('splash'); put(g, h, PROPS.puddle(), k.x + 0.05, 0, k.z + 0.42, k); h.flag = true; h.t = 0; g.director.notice(h.kids); } },
-        { anim: 'sad', secs: LONG, face: 'sad', yaw: 0, say: '앗, 쏟았어요' },
+        { anim: 'sad', secs: LONG, face: 'sad', yaw: 0, say: '쏟았어요' },
       ], 'event');
     },
     tick(g, h) { if (h.flag && h.t > 1.6 && !h.helper) callHelper(g, h, 'give', 'tissue', '여기 휴지!'); },
@@ -147,7 +148,7 @@ export const EVENTS: EventDef[] = [
   {
     id: 'toilet', label: '"화장실 가고 싶어요"', count: 1, where: 'in',
     solve: ['toilet', 'yes', 'okay', 'go-see'],
-    begin(g, h) { const k = h.kids[0]; k.order([{ go: () => g.claim(k, 'front'), run: true }, { anim: 'hop', secs: LONG, face: 'puzzled', yaw: 0, say: '선생님, 화장실 가고 싶어요' }], 'event'); },
+    begin(g, h) { const k = h.kids[0]; k.order([{ go: () => g.claim(k, 'front'), run: true }, { anim: 'hop', secs: LONG, face: 'puzzled', yaw: 0, say: '화장실 가고 싶어요' }], 'event'); },
     good(g, h) { g.toToilet(h.kids[0], 'event'); },
     fade(g, h) { g.toToilet(h.kids[0], 'event'); },
   },
@@ -159,7 +160,7 @@ export const EVENTS: EventDef[] = [
       k.order([
         { go: () => g.claim(k, 'art'), run: true }, { anim: 'draw', secs: 2.5, face: 'happy' },
         { go: () => g.claim(k, 'front'), run: true },
-        { anim: 'show', secs: LONG, face: 'proud', yaw: 0, say: '선생님, 이거 보세요!', start: () => { const d = PROPS.drawing(); d.position.set(0, 0.56, 0.36); d.rotation.x = -0.12; k.body.root.add(d); h.props.push(d); g.director.notice(h.kids); } },
+        { anim: 'show', secs: LONG, face: 'proud', yaw: 0, say: '이거 보세요!', start: () => { const d = PROPS.drawing(); d.position.set(0, 0.56, 0.36); d.rotation.x = -0.12; k.body.root.add(d); h.props.push(d); g.director.notice(h.kids); } },
       ], 'event');
     },
     good(g, h) { h.kids[0].order([{ anim: 'cheer', secs: 2.4, face: 'joy', yaw: 0, say: '고맙습니다!' }], 'event'); g.hearts(h.kids[0]); },
@@ -168,7 +169,7 @@ export const EVENTS: EventDef[] = [
     id: 'what', label: '"뭐 하고 놀까요?"', count: 1, where: 'any',
     solve: ['blocks', 'house', 'book', 'draw', 'slide', 'play', 'play-together', 'dance', 'music-on', 'sing', 'tidy', 'go-out'],
     alsoDo: ['blocks', 'house', 'book', 'draw', 'slide', 'play', 'play-together', 'dance', 'music-on', 'sing', 'tidy', 'go-out'],
-    begin(g, h) { const k = h.kids[0]; k.order([{ go: () => g.claim(k, 'front') }, { anim: 'think', secs: LONG, face: 'puzzled', yaw: 0, say: '선생님, 뭐 하고 놀까요?' }], 'event'); },
+    begin(g, h) { const k = h.kids[0]; k.order([{ go: () => g.claim(k, 'front') }, { anim: 'think', secs: LONG, face: 'puzzled', yaw: 0, say: '뭐 하고 놀까' }], 'event'); },
     good() { /* 시킨 놀이를 그대로 한다 */ },
   },
   {
@@ -217,7 +218,7 @@ export const EVENTS: EventDef[] = [
       const [a, b] = h.kids;
       const what = g.place === 'out' ? 'day' : (['day', 'rain', 'snow'] as const)[Math.floor(Math.random() * 3)];
       if (what !== 'day') g.setWeather(what);
-      const line = what === 'day' ? '우와, 나비다!' : what === 'rain' ? '우와, 비 와요!' : '우와, 눈 와요!';
+      const line = what === 'day' ? '나비다!' : what === 'rain' ? '비 와요!' : '눈 와요!';
       const flap = PROPS.butterfly();
       if (what === 'day') put(g, h, flap, a.x, 1.9, g.place === 'out' ? 0 : -5.2, a);
       for (const k of [a, b]) k.order([{ go: () => (g.place === 'out' ? g.wander(k) : g.claim(k, 'window')), run: true }, { anim: 'point', secs: LONG, face: 'surprised', say: k === a ? line : undefined }], 'event');
@@ -237,7 +238,7 @@ export const EVENTS: EventDef[] = [
   {
     id: 'lace', label: '신발 끈이 풀림', count: 1, where: 'any',
     solve: ['come-here', 'come-front', 'help', 'okay', 'shoes'],
-    begin(g, h) { const k = h.kids[0]; k.order([{ anim: 'putOn', secs: 3, face: 'puzzled' }, { anim: 'think', secs: LONG, face: 'puzzled', say: '선생님, 끈이 풀렸어요' }], 'event'); },
+    begin(g, h) { const k = h.kids[0]; k.order([{ anim: 'putOn', secs: 3, face: 'puzzled' }, { anim: 'think', secs: LONG, face: 'puzzled', say: '끈이 풀렸어요' }], 'event'); },
     good(g, h) { const k = h.kids[0]; k.order([{ go: () => g.claim(k, 'front') }, { anim: 'one-leg', secs: 2.2, face: 'happy', yaw: 0 }, { anim: 'bow', secs: 1.9, face: 'joy', yaw: 0, say: '고맙습니다!' }], 'event'); },
   },
   {
@@ -248,7 +249,7 @@ export const EVENTS: EventDef[] = [
       const hat = PROPS.partyHat();
       k.body.joints.head.add(hat);
       h.props.push(hat);
-      k.order([{ go: () => g.claim(k, 'front', 0) }, { anim: 'show', secs: LONG, face: 'proud', yaw: 0, say: '선생님, 오늘 제 생일이에요!', start: () => { const c = PROPS.cake(); c.position.set(0, 0.47, 0.34); c.scale.setScalar(0.8); k.body.root.add(c); h.props.push(c); g.director.notice(h.kids); } }], 'event');
+      k.order([{ go: () => g.claim(k, 'front', 0) }, { anim: 'show', secs: LONG, face: 'proud', yaw: 0, say: '오늘 생일이에요!', start: () => { const c = PROPS.cake(); c.position.set(0, 0.47, 0.34); c.scale.setScalar(0.8); k.body.root.add(c); h.props.push(c); g.director.notice(h.kids); } }], 'event');
     },
     good(g, h, by) {
       if (by === 'dance' || by === 'music-on') return;

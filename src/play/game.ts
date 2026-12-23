@@ -8,6 +8,7 @@ import { defaultLook, OUTFITS, type Look } from '../kids/wardrobe';
 import type { Roster } from '../settings/roster';
 import { parse, parseBest, REMEMBER_MS, type Heard } from '../voice/parser';
 import type { Friend } from '../voice/names';
+import type { Line } from '../voice/lines';
 import { Speaker } from '../voice/speaker';
 import { Classroom, type Area, type Sky, type Toy } from '../world/classroom';
 import { Playground } from '../world/playground';
@@ -74,12 +75,12 @@ export class Game {
       teacher: (k) => new THREE.Vector3(this.director.camera.position.x - k.area.ox, this.director.camera.position.y, this.director.camera.position.z),
       speak: (k, line) => this.say(k, line),
       step: (k) => idle(this, k),
-    }));
+    }, f.gender ?? null));
     this.day.arrive();
     this.showPlace();
   }
   private lookFor(f: Friend, i: number): Look {
-    const d = defaultLook(i);
+    const d = defaultLook(i, f.gender);
     const given = (f.look && typeof f.look === 'object' ? f.look : {}) as Partial<Look>;
     const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
     const look: Look = { ...d, ...given, colors: { ...(given.colors ?? d.colors) } };
@@ -135,7 +136,7 @@ export class Game {
       if (h.leftover) this.puzzled(kids[0]);
       else this.answer(kids);
     } else if (h.unsure.length) this.askWho(h.unsure);
-    else if (h.everyone) { this.say(this.kids.find((k) => !k.hidden) ?? this.kids[0], `네, ${this.teacher}!`); this.director.wide(); }
+    else if (h.everyone) { this.say(this.kids.find((k) => !k.hidden) ?? this.kids[0], '네, 선생님!'); this.director.wide(); }
     else if (h.leftover) { const k = this.recent()?.[0]; if (k) this.puzzled(k); }
     return h;
   }
@@ -148,7 +149,7 @@ export class Game {
   call(k: Kid) { k.attention = 6; this.remember([k]); this.director.on([k], 8); this.sound.effect('pop'); if (!this.events.called(k)) this.answer([k]); }
   private answer(kids: Kid[]) {
     kids.forEach((k) => { k.attention = 6; if (!k.busy) k.order([{ anim: /sit|build|read/.test(k.animName) ? 'sit' : k.animName === 'chair' ? 'chair' : 'stand', secs: 5, face: 'happy', yaw: k.animName === 'chair' ? k.yaw : 0 }]); });
-    this.say(kids[0], kids[0].nature.shy > 0.7 ? '네…' : `네, ${this.teacher}!`);
+    this.say(kids[0], kids[0].nature.shy > 0.7 ? '네…' : '네, 선생님!');
   }
   puzzled(k: Kid) { k.attention = 4; if (!k.busy) k.order([{ anim: 'think', secs: 2.6, face: 'puzzled', yaw: 0 }]); this.say(k, '네?'); }
   /** 누구인지 헷갈리면 짐작하지 않고 둘이 함께 쳐다본다. */
@@ -159,7 +160,7 @@ export class Game {
     this.director.on(kids, 6);
     this.say(kids[0], '저요?');
   }
-  say(k: Kid, line: string) { if (!line) return; const s = this.speaker.say(line, k.seed, k.nature.shy); k.talkUntil = k.clock + s; }
+  say(k: Kid, line: Line) { k.talkUntil = k.clock + this.speaker.say(line, { seed: k.seed, shy: k.nature.shy, gender: k.gender }, this.teacher); }
 
   byName(names: string[]) { return names.map((n) => this.kids.find((k) => k.name === n)).filter((k): k is Kid => !!k); }
   remember(kids: Kid[]) {

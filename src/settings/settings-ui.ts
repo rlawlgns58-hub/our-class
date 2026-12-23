@@ -10,7 +10,7 @@ import type { Friend } from '../voice/names';
 import { Listener } from '../voice/listener';
 import { el, icon } from './dom';
 import { saveOptions, type Options } from './options';
-import { addHeard, forgetRoster, readRoster, SAMPLE, saveRoster, squash, type AddResult, type Roster } from './roster';
+import { addHeard, forgetRoster, readRoster, SAMPLE, saveRoster, squash, type AddResult, type Gender, type Roster } from './roster';
 
 const HAIR_NAMES: Record<string, string> = { short: '짧은 머리', bowl: '바가지 머리', bob: '단발', pigtails: '양갈래', ponytail: '하나로 묶음', buns: '똥머리 둘', curly: '곱슬', long: '긴 머리', spiky: '삐죽 머리', braids: '땋은 머리', sideswept: '옆으로 넘김' };
 const ADDED: Record<AddResult, string> = {
@@ -44,6 +44,14 @@ export function rosterPicker(done: (r: Roster) => void, note: (t: string) => voi
     input.value = '';
   } });
   return el('label', { class: 'button', for: 'roster-file' }, '명단 파일 불러오기', input);
+}
+/** 여자, 남자 가운데 고른다. 고른 것을 다시 누르면 비운다. */
+export function genderPick(name: string, now: Gender | null | undefined, change: (g: Gender | null) => void): HTMLElement {
+  let g = now ?? null;
+  const buttons = ([['girl', '여자'], ['boy', '남자']] as const).map(([id, t]) => el('button', { type: 'button', 'aria-label': `${name} ${t}`, onclick: () => { g = g === id ? null : id; paint(); change(g); } }, t));
+  const paint = () => buttons.forEach((b, i) => { const on = g === (i ? 'boy' : 'girl'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  paint();
+  return el('span', { class: 'chips' }, ...buttons);
 }
 export function rosterFromNames(text: string): Roster | null {
   const names = [...new Set(text.split(/[\s,./·]+/).map(squash).filter(Boolean))];
@@ -108,6 +116,7 @@ export class SettingsUi {
     const kid = game.kids[this.picked];
     const update = (next: Roster, note: string) => { game.roster = next; this.store(); this.host.rosterChanged(); this.say(note); };
     const add = el('input', { id: 'new-name', type: 'text', placeholder: '성을 뺀 이름', autocomplete: 'off', 'aria-label': '새 친구 이름' });
+    let newGender: Gender | null = null;
     const look = (key: 'hair' | 'hairColor' | 'glasses', v: unknown) => {
       const l = { ...game.lookOf(kid), [key]: v };
       f.look = l; f[key] = v; this.store(); kid.wear(game.lookOf(kid)); this.draw();
@@ -116,10 +125,11 @@ export class SettingsUi {
     const trait = (key: 'active' | 'mischief' | 'shy', label: string) => el('label', { class: 'row' }, label, el('input', { id: `trait-${key}`, type: 'range', min: 0, max: 1, step: 0.05, value: nature[key], onchange: (e: Event) => { f.personality = { ...nature, [key]: Number((e.target as HTMLInputElement).value) }; kid.nature = personalityFor(this.picked, f.personality); this.store(); this.draw(); } }));
     return [
       el('div', { class: 'chips' }, ...r.friends.map((x, i) => el('button', { class: i === this.picked ? 'on' : '', onclick: () => { this.picked = i; this.note = ''; this.draw(); } }, x.name))),
-      el('form', { class: 'row', onsubmit: (e: Event) => { e.preventDefault(); const n = squash(add.value); if (!n) return; if (r.friends.some((x) => x.name === n)) { this.say('이미 있는 이름이에요.'); return; } if (r.friends.length >= 24) { this.say('친구는 24명까지 넣을 수 있어요.'); return; } this.picked = r.friends.length; update({ ...r, friends: [...r.friends, { name: n, heardAs: [] }] }, '친구를 더했어요.'); } }, add, el('button', { type: 'submit' }, '친구 더하기')),
+      el('form', { class: 'row', onsubmit: (e: Event) => { e.preventDefault(); const n = squash(add.value); if (!n) return; if (r.friends.some((x) => x.name === n)) { this.say('이미 있는 이름이에요.'); return; } if (r.friends.length >= 24) { this.say('친구는 24명까지 넣을 수 있어요.'); return; } this.picked = r.friends.length; update({ ...r, friends: [...r.friends, { name: n, heardAs: [], gender: newGender }] }, '친구를 더했어요.'); } }, add, genderPick('새 친구', null, (g) => { newGender = g; }), el('button', { type: 'submit' }, '친구 더하기')),
       el('hr'),
       el('h3', {}, f.name),
       this.rename(f, update),
+      el('div', { class: 'row spread' }, '성별', genderPick(f.name, f.gender, (g) => { f.gender = g; kid.gender = g; this.store(); kid.wear(game.lookOf(kid)); this.draw(); })),
       el('label', { class: 'row' }, '머리 모양', this.select('hair', HAIR_IDS.map((h) => [h, HAIR_NAMES[h] ?? h]), kid.look.hair, (v) => look('hair', v))),
       el('div', { class: 'row' }, '머리 색', el('span', { class: 'dots' }, ...HAIR_COLORS.map((c) => el('button', { class: kid.look.hairColor === c ? 'dot on' : 'dot', style: `background:${c}`, 'aria-label': '머리 색', onclick: () => look('hairColor', c) })))),
       el('div', { class: 'row' }, '윗옷 색', el('span', { class: 'dots' }, ...PAINTS.map((p) => el('button', { class: kid.look.colors.top === p.color ? 'dot on' : 'dot', style: `background:${p.color}`, 'aria-label': p.id, onclick: () => { const l = game.lookOf(kid); f.look = { ...l, colors: { ...l.colors, top: p.color } }; f.outfitColor = p.color; this.store(); kid.wear(game.lookOf(kid)); this.draw(); } })))),
@@ -130,7 +140,7 @@ export class SettingsUi {
       el('hr'),
       el('div', { class: 'row' }, rosterPicker((n) => { this.picked = 0; update(n, `친구 ${n.friends.length}명을 불러왔어요.`); }, (t) => this.say(t)),
         el('button', { onclick: async () => this.say((await saveFile('friends.local.json', JSON.stringify(game.roster, null, 2))) ? '명단 파일을 저장했어요.' : '파일을 저장하지 못했어요.') }, '명단 내보내기')),
-      el('p', { class: 'dim' }, '이름과 발음은 이 브라우저에만 저장돼요. 성은 넣지 않아도 돼요. 성을 붙여 불러도 알아들어요.'),
+      el('p', { class: 'dim' }, '이름, 성별, 발음은 이 브라우저에만 저장돼요. 성은 넣지 않아도 돼요. 성을 붙여 불러도 알아들어요.'),
     ].filter(Boolean) as Node[];
   }
   private rename(f: Friend, update: (r: Roster, n: string) => void) {

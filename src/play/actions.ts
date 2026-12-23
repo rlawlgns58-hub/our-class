@@ -2,6 +2,7 @@
 // match는 띄어쓰기를 없앤 글에서 찾는다. 겹치면 더 긴 쪽을 고른다.
 
 import type { Face } from '../kids/body';
+import type { Line } from '../voice/lines';
 import type { SpotKind } from '../world/spots';
 
 export interface Action {
@@ -126,7 +127,7 @@ export const ACTIONS: Action[] = [
 ];
 
 /** 몸짓과 자리만으로 끝나는 명령이 하는 일. 나머지는 perform.ts에 있다. */
-export interface Plain { at?: SpotKind; anim: string; secs: number; face?: Face; say?: string; run?: boolean; facing?: 'teacher' }
+export interface Plain { at?: SpotKind; anim: string; secs: number; face?: Face; say?: Line; run?: boolean; facing?: 'teacher' }
 export const PLAIN: Record<string, Plain> = {
   'hand-down': { anim: 'handDown', secs: 6 },
   'hand-head': { anim: 'handHead', secs: 14, face: 'happy', facing: 'teacher' },
@@ -146,7 +147,7 @@ export const PLAIN: Record<string, Plain> = {
   dress: { anim: 'putOn', secs: 2.6 },
   shoes: { at: 'locker', anim: 'putOn', secs: 2.6 },
   quiet: { anim: 'shh', secs: 3 },
-  present: { at: 'front', anim: 'talk', secs: 4, face: 'proud', facing: 'teacher', say: '저는 {나}예요!' },
+  present: { at: 'front', anim: 'talk', secs: 4, face: 'proud', facing: 'teacher', say: '우리 이름표 보세요' },
   answer: { anim: 'handUp', secs: 2.5, face: 'joy', facing: 'teacher', say: '네! 저요!' },
   clap: { anim: 'clap', secs: 5, face: 'joy' },
   count: { anim: 'count', secs: 4.5, face: 'happy', facing: 'teacher', say: '하나, 둘, 셋, 넷, 다섯!' },

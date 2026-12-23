@@ -7,7 +7,7 @@ import { Game } from './play/game';
 import { el, icon } from './settings/dom';
 import { loadOptions, saveOptions } from './settings/options';
 import { loadRoster, readRoster, SAMPLE, saveRoster, type Roster } from './settings/roster';
-import { rosterFromNames, rosterPicker, SettingsUi } from './settings/settings-ui';
+import { genderPick, rosterFromNames, rosterPicker, SettingsUi } from './settings/settings-ui';
 import { WardrobeUi } from './settings/wardrobe-ui';
 import { Listener } from './voice/listener';
 
@@ -194,18 +194,27 @@ async function boot() {
     const names = el('textarea', { id: 'names', 'aria-label': '친구 이름', placeholder: '하늘, 바다, 별이, 솔이' });
     const typing = el('input', { id: 'typing', type: 'checkbox', checked: options.typing || !hasMic || !Listener.supported });
     const sheet = el('div', { class: 'sheet' });
-    const use = (r: Roster) => { game.roster = r; saveRoster(r); game.populate(); note.textContent = `친구 ${r.friends.length}명을 넣었어요.`; };
+    let draft: Roster | null = found;
+    const list = el('div', { class: 'who' });
+    const showList = () => list.replaceChildren(...(draft?.friends ?? []).map((f) => el('div', { class: 'row spread' }, f.name, genderPick(f.name, f.gender, (g) => { f.gender = g; }))));
+    const use = (r: Roster) => { game.roster = r; saveRoster(r); game.populate(); };
+    names.oninput = () => {
+      const before = draft?.friends ?? [];
+      draft = rosterFromNames(names.value);
+      draft?.friends.forEach((f, i) => { draft!.friends[i] = before.find((b) => b.name === f.name) ?? f; });
+      showList();
+    };
+    showList();
     const count = found ? `친구 ${found.friends.length}명이 들어 있어요.` : '넣지 않으면 예시 친구 네 명으로 시작해요.';
     sheet.append(el('div', { class: 'card setup' },
       el('h1', {}, '우리 반 유치원'),
       el('p', {}, '아이가 선생님이 되어 친구들을 부르고 시키는 놀이예요. 시작하기 전에 보호자가 한 번만 준비해 주세요.'),
-      el('h3', {}, '우리 반 친구'), el('p', { class: 'dim' }, `성을 빼고 이름만 넣어요. 이름은 이 브라우저에만 저장돼요. ${count}`),
-      names, el('div', { class: 'row' }, rosterPicker(use, (t) => { note.textContent = t; })), note,
+      el('h3', {}, '우리 반 친구'), el('p', { class: 'dim' }, `성을 빼고 이름만 넣어요. 이름 옆에서 성별을 고르면 목소리가 달라져요. 이 브라우저에만 저장돼요. ${count}`),
+      names, el('div', { class: 'row' }, rosterPicker((r) => { draft = r; names.value = ''; showList(); note.textContent = `친구 ${r.friends.length}명을 불러왔어요.`; }, (t) => { note.textContent = t; })), note, list,
       el('h3', {}, '마이크'), el('p', { class: 'dim' }, '크롬은 말소리를 브라우저 회사 서버로 보내 글자로 바꿔요. 이 놀이는 녹음을 저장하지 않아요. 마이크 단추를 켤 때만 들어요.'),
       el('label', { class: 'check' }, typing, '글자로 말하는 칸 보이기'),
       el('button', { class: 'main', onclick: () => {
-        const r = rosterFromNames(names.value);
-        if (r) use(r);
+        if (draft) use(draft);
         options.noticed = true;
         options.typing = typing.checked;
         saveOptions(options);

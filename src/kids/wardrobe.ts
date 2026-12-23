@@ -175,9 +175,12 @@ export const HAIR_IDS = Object.keys(HAIRS);
 
 /** 정해지지 않은 생김새를 서로 겹치지 않게 고른다. 이름은 보지 않는다. */
 const STARTS = ['#ef6a4c', '#4cb8e8', '#ffc93a', '#6cc07a', '#b08be0', '#f58fb8', '#3f7fd9', '#f58a3c', '#3fb6a8', '#d8505f', '#8fbf3f'];
-export function defaultLook(i: number): Look {
+/** 보호자가 성별을 적어 두었을 때 처음에 고르는 머리 모양. 언제든 바꿀 수 있다. */
+const FIRST_HAIR = { girl: ['pigtails', 'bob', 'ponytail', 'long', 'buns', 'braids', 'sideswept'], boy: ['short', 'bowl', 'spiky', 'curly'] };
+export function defaultLook(i: number, gender?: 'girl' | 'boy' | null): Look {
+  const hairs = gender ? FIRST_HAIR[gender] : HAIR_IDS;
   return {
-    hair: HAIR_IDS[(i * 4) % HAIR_IDS.length], hairColor: HAIR_COLORS[(i * 5 + 1) % HAIR_COLORS.length], skin: SKINS[i % SKINS.length],
+    hair: hairs[(gender ? i : i * 4) % hairs.length], hairColor: HAIR_COLORS[(i * 5 + 1) % HAIR_COLORS.length], skin: SKINS[i % SKINS.length],
     glasses: i % 6 === 4, bag: false, top: 'uniform', bottom: 'uniform', shoes: 'uniform', hat: 'none',
     colors: { top: STARTS[i % STARTS.length] },
   };

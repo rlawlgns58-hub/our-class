@@ -5,6 +5,8 @@ import type { Point } from '../world/pathfinding';
 import { ANIMS, HEAD, MOVES, NEVER_MIMIC, TRICKS, type Pose } from './animations';
 import { blend, Body, type Face } from './body';
 import type { Personality } from './personality';
+import type { Gender } from '../settings/roster';
+import type { Line } from '../voice/lines';
 import type { Look } from './wardrobe';
 
 export interface Place {
@@ -23,7 +25,7 @@ export interface Step {
   secs?: number;
   face?: Face;
   yaw?: number;
-  say?: string;
+  say?: Line | '';
   start?: (k: Kid) => void;
   end?: (k: Kid) => void;
   /** 참이 되면 일찍 끝난다 */
@@ -38,7 +40,7 @@ export interface KidWorld {
   frozen(): boolean;
   /** 선생님(카메라) 위치. 아이가 있는 장소 기준 */
   teacher(k: Kid): THREE.Vector3;
-  speak(k: Kid, line: string): void;
+  speak(k: Kid, line: Line): void;
   step(k: Kid): void;
 }
 
@@ -90,9 +92,9 @@ export class Kid {
   private headYaw = 0;
   private headPitch = 0;
 
-  constructor(readonly id: number, public name: string, public look: Look, public nature: Personality, private world: KidWorld) {
+  constructor(readonly id: number, public name: string, public look: Look, public nature: Personality, private world: KidWorld, public gender: Gender | null = null) {
     this.seed = id * 1.7 + 0.3;
-    this.body = new Body(id);
+    this.body = new Body(id, name);
     this.body.wear(look);
     this.body.root.userData.kid = this;
   }

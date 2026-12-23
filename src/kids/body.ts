@@ -1,8 +1,8 @@
 // 관절이 있는 장난감 인형 몸. 자세(Pose)를 받아 관절을 돌리고 표정을 그린다.
 import * as THREE from 'three';
-import { Mason, toyMaterial } from '../world/mason';
+import { Mason, painting, shape, toyMaterial } from '../world/mason';
 import { FLIP, HEAD as POSE_HEAD, JOINTS, pose, SIZE, type Joint, type Pose } from './animations';
-import { dress, HEAD_R, HEAD_Y, type Look, type Parts, type SkirtSpec } from './wardrobe';
+import { dress, HEAD_R, HEAD_Y, outfit, type Look, type Parts, type SkirtSpec } from './wardrobe';
 
 export type Face = 'calm' | 'happy' | 'joy' | 'sad' | 'cry' | 'surprised' | 'puzzled' | 'sleepy' | 'asleep' | 'effort' | 'proud' | 'shy';
 
@@ -84,6 +84,29 @@ class Skirt {
 }
 
 const FACE_PX = 256;
+const TAG_COLORS = ['#e8564a', '#2f86d1', '#e79a12', '#3f9d57', '#8a5fd0', '#e0608f'];
+/** 단추나 장식이 튀어나온 옷은 이름표를 조금 더 앞에 단다. */
+const TAG_OUT: Record<string, number> = { space: 0.028, winter: 0.052, hanbok: 0.014, doctor: 0.018 };
+
+function drawTag(c: CanvasRenderingContext2D, name: string, color: string) {
+  const { width: w, height: h } = c.canvas;
+  const plate = (inset: number, r: number, fill: string) => { c.fillStyle = fill; c.beginPath(); c.roundRect(inset, inset, w - inset * 2, h - inset * 2, r); c.fill(); };
+  plate(2, 56, color);
+  plate(18, 42, '#fffdf6');
+  c.fillStyle = '#33241f';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  const font = (px: number) => { c.font = `800 ${px}px 'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR','Noto Sans CJK KR',sans-serif`; };
+  font(200);
+  const px = Math.min(236, (200 * (w - 64)) / c.measureText(name).width);
+  font(px);
+  // 멀리서도 읽히게 글자를 한 겹 더 두껍게 한다.
+  c.lineWidth = px * 0.05;
+  c.lineJoin = 'round';
+  c.strokeStyle = c.fillStyle;
+  c.strokeText(name, w / 2, h / 2 + px * 0.05);
+  c.fillText(name, w / 2, h / 2 + px * 0.05);
+}
 
 export class Body {
   readonly root = new THREE.Group();
@@ -97,7 +120,7 @@ export class Body {
   private drawn = '';
   readonly held = new THREE.Group();
 
-  constructor(private seed: number) {
+  constructor(private seed: number, name = '') {
     const hips = new THREE.Group();
     this.joints.hips = this.flip;
     this.root.add(hips);
@@ -123,10 +146,46 @@ export class Body {
     this.faceMesh.position.y = HEAD_Y;
     this.faceMesh.receiveShadow = true;
     this.joints.head.add(this.faceMesh);
+    this.label(name);
     this.face('happy', false, 0);
     this.apply(pose({}));
   }
   private lean: THREE.Group;
+
+  // ── 이름표 ──
+  private tags: THREE.Mesh[] = [];
+  private tagTex: THREE.CanvasTexture | null = null;
+  /** 가슴과 등에 큰 이름표를 단다. 이름은 이 기기에서 그림으로만 그린다. */
+  label(name: string) {
+    this.tags.forEach((t) => { t.removeFromParent(); (t.material as THREE.Material).dispose(); });
+    this.tags = [];
+    this.tagTex?.dispose();
+    this.tagTex = null;
+    if (!name) return;
+    const tex = this.tagTex = painting(512, 332, (c) => drawTag(c, name, TAG_COLORS[this.seed % TAG_COLORS.length]));
+    const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, roughness: 0.6 });
+    const arc = 1.62;
+    for (const back of [false, true]) {
+      const geo = shape(`tag${back}`, () => new THREE.CylinderGeometry(0.144, 0.159, 0.162, 24, 1, true, (back ? Math.PI : 0) - arc / 2, arc));
+      const t = new THREE.Mesh(geo, mat);
+      t.position.y = 0.13;
+      t.castShadow = false;
+      t.receiveShadow = true;
+      this.joints.spine.add(t);
+      this.tags.push(t);
+    }
+  }
+  /** 옷 두께와 가방에 맞춰 이름표를 바깥으로 낸다. */
+  private fitTags(look: Look) {
+    const [front, back] = this.tags;
+    if (!front) return;
+    const o = outfit(look.top);
+    const fat = o.top.puffy ? 1.1 : 1;
+    front.scale.set(fat, 1, fat);
+    back.scale.copy(front.scale);
+    front.position.z = TAG_OUT[o.id] ?? 0.012;
+    back.position.z = look.bag ? -0.135 : o.id === 'space' ? -0.125 : -0.006;
+  }
 
   wear(look: Look) {
     for (const m of this.meshes) { m.removeFromParent(); m.geometry.dispose(); }
@@ -140,6 +199,7 @@ export class Body {
       this.joints[j].add(m);
       this.meshes.push(m);
     }
+    this.fitTags(look);
     this.skirt = skirt ? new Skirt(skirt) : null;
     if (this.skirt) { this.joints.hips.add(this.skirt.mesh); this.meshes.push(this.skirt.mesh); }
   }
@@ -169,6 +229,7 @@ export class Body {
   dispose() {
     for (const m of this.meshes) m.geometry.dispose();
     this.tex.dispose();
+    this.label('');
     this.root.removeFromParent();
   }
 }

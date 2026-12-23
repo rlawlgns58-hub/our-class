@@ -3,6 +3,7 @@ import type { Kid, Step } from '../kids/kid';
 import { outfit, outfitFor, paintFor, type Look, type Slot } from '../kids/wardrobe';
 import { slideSteps, swingSteps } from '../kids/brain';
 import type { Clause, Heard } from '../voice/parser';
+import type { Line } from '../voice/lines';
 import { PLAIN } from './actions';
 import { DANCE_ACTIONS } from './dance';
 import type { Game } from './game';
@@ -12,13 +13,13 @@ import { isTrick, trickSteps } from './tricks';
 /** 장난기 많은 아이가 한 번쯤 뜸을 들일 수 있는 명령 */
 const MAY_DAWDLE = new Set(['sit', 'stand', 'go-seat', 'line-up', 'tidy', 'come-front', 'gather-mat', 'nap', 'quiet']);
 const INDOOR = new Set(['chair', 'blocks', 'house', 'book', 'art', 'sink', 'locker', 'window', 'mirror', 'toilet', 'nap', 'basket']);
-const PRAISE: Record<string, string> = { good: '헤헤, 고맙습니다!', best: '야호!', thanks: '저도 고마워요!', pretty: '고맙습니다!', okay: '네, 괜찮아요!', 'no-cry': '네, 안 울어요!', love: '저도 사랑해요!', congrats: '고맙습니다!' };
+const PRAISE: Record<string, Line> = { good: '헤헤, 고맙습니다!', best: '야호!', thanks: '저도 고마워요!', pretty: '고맙습니다!', okay: '네, 괜찮아요!', 'no-cry': '네, 안 울어요!', love: '저도 사랑해요!', congrats: '고맙습니다!' };
 const SILENT = new Set(['freeze', 'unfreeze', 'faster', 'slower', 'music-off', 'yes']);
 
 export function perform(g: Game, h: Heard) {
   const touched = new Set<Kid>();
   let replied = false;
-  const reply = (kids: Kid[], line = '네!') => {
+  const reply = (kids: Kid[], line: Line = '네!') => {
     if (replied || !kids.length) return;
     replied = true;
     // 한꺼번에 대답하면 못 알아들으니 한 명이 대표로 말한다.
@@ -87,7 +88,7 @@ export function perform(g: Game, h: Heard) {
         if (spec.at) steps.push({ go: () => g.claim(k, spec.at!, everyone ? k.id : undefined), run: spec.run });
         steps.push({
           anim: id === 'clap' && seated ? 'sitClap' : spec.anim, secs: spec.secs, face: spec.face, yaw: spec.facing ? 0 : undefined,
-          say: spec.say && kids[0] === k ? spec.say.replace('{나}', k.name) : undefined,
+          say: spec.say && kids[0] === k ? spec.say : undefined,
           start: () => {
             if (id === 'water') g.hold(k, 'cup');
             if (id === 'teeth') g.hold(k, 'brush');
@@ -115,7 +116,7 @@ export function perform(g: Game, h: Heard) {
 interface Ctx {
   g: Game; kids: Kid[]; everyone: boolean; c: Clause;
   give: (kids: Kid[], make: (k: Kid, i: number) => Step[], id?: string) => void;
-  reply: (kids: Kid[], line?: string) => void;
+  reply: (kids: Kid[], line?: Line) => void;
 }
 const isSitting = (k: Kid) => /^(sit|chair|read|doze|whisper|eat)/.test(k.animName);
 
@@ -131,7 +132,7 @@ function pairs(g: Game, kids: Kid[], everyone: boolean): [Kid, Kid][] {
   }
   return out;
 }
-function together({ g, kids, everyone, give, reply }: Ctx, left: string, right: string, secs: number, gap: number, line: string, faceOther = true) {
+function together({ g, kids, everyone, give, reply }: Ctx, left: string, right: string, secs: number, gap: number, line: Line, faceOther = true) {
   const ps = pairs(g, kids, everyone);
   ps.forEach(([a, b], i) => {
     const p = everyone ? { x: ((i % 4) - 1.5) * 1.5, z: 2.4 - Math.floor(i / 4) * 1.3 } : g.open(a, 0.9);

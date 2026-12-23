@@ -9,12 +9,17 @@ const KEY = 'our-class.roster';
 export const SAMPLE: Roster = {
   teacherCall: '선생님',
   friends: [
-    { name: '하늘', heardAs: ['하느라', '하느리'] },
-    { name: '바다', heardAs: [] },
-    { name: '별이', heardAs: ['벼리'] },
-    { name: '솔이', heardAs: ['소리야'] },
+    { name: '하늘', gender: 'boy', heardAs: ['하느라', '하느리'] },
+    { name: '바다', gender: 'boy', heardAs: [] },
+    { name: '별이', gender: 'girl', heardAs: ['벼리'] },
+    { name: '솔이', gender: 'girl', heardAs: ['소리야'] },
   ],
 };
+
+export type Gender = 'girl' | 'boy';
+/** 파일에 손으로 적은 여러 표기를 받아 준다. */
+export const readGender = (v: unknown): Gender | null =>
+  /^(girl|female|f|여|여자|여아)$/i.test(String(v ?? '').trim()) ? 'girl' : /^(boy|male|m|남|남자|남아)$/i.test(String(v ?? '').trim()) ? 'boy' : null;
 
 export const squash = (s: string) => s.normalize('NFC').replace(/[^가-힣]/g, '');
 
@@ -28,7 +33,7 @@ export function readRoster(json: string): Roster {
     const heardAs = Array.isArray(f.heardAs)
       ? f.heardAs.filter((h: unknown) => typeof h === 'string').map(squash).filter(Boolean)
       : [];
-    friends.push({ ...f, name, heardAs });
+    friends.push({ ...f, name, heardAs, gender: readGender(f.gender ?? f['성별']) });
   }
   if (!friends.length) throw new Error('이름이 없음');
   return { ...data, friends };

@@ -4,6 +4,7 @@ import { hasBatchim, soundDistance, toSounds } from './hangul';
 export interface Friend {
   name: string;
   call?: string;
+  gender?: 'girl' | 'boy' | null;
   /** 인식기가 이 이름을 받아 적은 글자들 */
   heardAs: string[];
   [extra: string]: unknown;
