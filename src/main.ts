@@ -123,7 +123,7 @@ async function boot() {
     if (game.paused || wardrobe.isOpen || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
     const t = e.target;
     if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return t.id === 'say' && (/^Arrow(Up|Down)$/.test(e.code) || (/^Arrow/.test(e.code) && !(t as HTMLInputElement).value));
-    return !document.querySelector('.sheet');
+    return !document.querySelector('.sheet:not([hidden])');
   };
   addEventListener('keydown', (e) => { if (forWalking(e) && director.key(e.code, true)) { e.preventDefault(); hidePics(); } });
   addEventListener('keyup', (e) => { director.key(e.code, false); });
