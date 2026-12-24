@@ -9,7 +9,9 @@ import type { Kid } from '../kids/kid';
 import { PROPS } from '../world/props';
 import type { Line } from '../voice/lines';
 import type { Game } from './game';
+import { LONG, SCENES, toEvent } from './scenes';
 
+type Where = 'in' | 'out' | 'cafe' | 'gym';
 export type Fair = 'cry' | 'fight' | 'spill' | 'fall';
 export interface Happening {
   def: EventDef;
@@ -25,7 +27,7 @@ export interface EventDef {
   /** 부모 설정에 보이는 이름 */
   label: string;
   count: 1 | 2;
-  where: 'in' | 'out' | 'any';
+  where: Where | 'any' | Where[];
   /** 고르게 돌려야 하는 종류 */
   fair?: Fair;
   /** 이 명령을 들으면 풀린다 */
@@ -34,6 +36,14 @@ export interface EventDef {
   alsoDo?: string[];
   /** 이름만 불러도 풀린다 */
   byName?: boolean;
+  /** 물어본 것이라 무슨 말로 대답해도 풀린다 */
+  free?: boolean;
+  /** scenes.ts에서 온 상황 */
+  extra?: boolean;
+  /** 풀린 뒤 소품을 남겨 두는 시간(초) */
+  keep?: (by: string | null) => number;
+  /** 소품을 치우는 법. 없으면 떼어 내기만 한다. */
+  drop?: (o: THREE.Object3D) => void;
   begin(g: Game, h: Happening): void;
   tick?(g: Game, h: Happening): void;
   good(g: Game, h: Happening, by: string): void;
@@ -41,7 +51,6 @@ export interface EventDef {
   fade?(g: Game, h: Happening): void;
 }
 
-const LONG = 60;
 const put = (g: Game, h: Happening, o: THREE.Object3D, x: number, y: number, z: number, k: Kid) => {
   o.position.set(x, y, z);
   k.area.group.add(o);
@@ -62,7 +71,7 @@ const callHelper = (g: Game, h: Happening, anim: string, prop?: 'tissue', line: 
   ], 'event');
 };
 
-export const EVENTS: EventDef[] = [
+const BASIC: EventDef[] = [
   {
     id: 'tower', label: '블록 탑이 무너져 울먹임', count: 1, where: 'in', fair: 'cry',
     solve: ['okay', 'help', 'no-cry', 'hug', 'good', 'love', 'best'],
@@ -212,7 +221,7 @@ export const EVENTS: EventDef[] = [
     good(g, h, by) { if (by !== 'wash-hands') { const k = h.kids[0]; g.hold(k, 'tissue'); k.order([{ anim: 'eat' === by ? 'eat' : 'cry', secs: 1.6, face: 'happy', end: () => g.hold(k, null) }, { anim: 'bow', secs: 1.8, face: 'happy', say: '고맙습니다!', yaw: 0 }], 'event'); } },
   },
   {
-    id: 'window', label: '창밖에 나비·비·눈', count: 2, where: 'any',
+    id: 'window', label: '창밖에 나비·비·눈', count: 2, where: ['in', 'out'],
     solve: ['go-see', 'sit', 'go-seat', 'gather-mat', 'yes'], alsoDo: ['go-see', 'sit', 'go-seat', 'gather-mat'],
     begin(g, h) {
       const [a, b] = h.kids;
@@ -237,7 +246,7 @@ export const EVENTS: EventDef[] = [
   },
   {
     id: 'lace', label: '신발 끈이 풀림', count: 1, where: 'any',
-    solve: ['come-here', 'come-front', 'help', 'okay', 'shoes'],
+    solve: ['tie', 'help', 'come-here', 'come-front', 'okay', 'shoes'],
     begin(g, h) { const k = h.kids[0]; k.order([{ anim: 'putOn', secs: 3, face: 'puzzled' }, { anim: 'think', secs: LONG, face: 'puzzled', say: '끈이 풀렸어요' }], 'event'); },
     good(g, h) { const k = h.kids[0]; k.order([{ go: () => g.claim(k, 'front') }, { anim: 'one-leg', secs: 2.2, face: 'happy', yaw: 0 }, { anim: 'bow', secs: 1.9, face: 'joy', yaw: 0, say: '고맙습니다!' }], 'event'); },
   },
@@ -262,15 +271,18 @@ export const EVENTS: EventDef[] = [
     },
   },
 ];
-/** 풀린 뒤에도 잠깐 남겨 둘 소품이 있는 상황 */
-const KEEP_AFTER = new Set(['birthday']);
+export const EVENTS: EventDef[] = [...BASIC, ...SCENES.map(toEvent)];
+const fits = (e: EventDef, place: string) => e.where === 'any' ? place !== 'stairs' : e.where === place || (Array.isArray(e.where) && e.where.some((w) => w === place));
 
 export class Events {
   live: Happening[] = [];
+  /** 풀렸지만 소품이 잠깐 남은 것 */
+  private kept: Happening[] = [];
   off = new Set<string>();
-  private wait = 45;
+  private wait = 24;
   private had: Record<Fair, Set<number>> = { cry: new Set(), fight: new Set(), spill: new Set(), fall: new Set() };
-  private last = '';
+  /** 한 번씩 다 나올 때까지 같은 상황을 되풀이하지 않는다. */
+  private seen = new Set<string>();
   private rest = new Map<number, number>();
   constructor(private g: Game) {}
 
@@ -285,36 +297,54 @@ export class Events {
     return pool.length >= def.count ? pool.slice(0, def.count) : null;
   }
 
+  /** 지금 벌어진 상황을 겪는 아이의 상황 */
+  of(k: Kid) { return this.live.find((h) => !h.solved && h.kids.includes(k)); }
+  /** 선생님이 시켜서 일어나는 상황. 놀고 있던 아이도 불러온다. */
+  call(id: string, first?: Kid) {
+    const def = EVENTS.find((e) => e.id === id);
+    if (!def) return null;
+    const free = this.g.kids.filter((k) => !k.hidden && k.area === this.g.area && k !== first).sort((a, b) => Number(a.busy) - Number(b.busy) || Math.random() - 0.5);
+    const kids = [...(first ? [first] : []), ...free].slice(0, def.count);
+    if (kids.length < def.count) return null;
+    kids.forEach((k) => { this.drop(k); this.g.hold(k, null); });
+    return this.trigger(id, kids);
+  }
+  /** 이 장소에서 일어날 수 있는 것 가운데 아직 안 나온 하나 */
+  next(): Happening | null {
+    let list = EVENTS.filter((e) => !this.off.has(e.id) && fits(e, this.g.place) && !this.live.some((h) => h.def.id === e.id));
+    const fresh = list.filter((e) => !this.seen.has(e.id));
+    if (fresh.length) list = fresh; else list.forEach((e) => this.seen.delete(e.id));
+    for (let n = 0; n < 6 && list.length; n++) { const h = this.trigger(list[Math.floor(Math.random() * list.length)].id); if (h) return h; }
+    return null;
+  }
   trigger(id: string, who?: Kid[]): Happening | null {
     const def = EVENTS.find((e) => e.id === id);
     if (!def) return null;
-    if (def.where !== 'any' && def.where !== this.g.place) return null;
-    // 창밖 구경은 창이 있는 교실이나 바깥에서만
-    if (id === 'window' && this.g.place !== 'in' && this.g.place !== 'out') return null;
+    if (!fits(def, this.g.place)) return null;
     const kids = who ?? this.choose(def);
     if (!kids) return null;
     kids.forEach((k) => { this.g.dance.leave(k); if (def.fair) this.had[def.fair].add(k.id); this.rest.set(k.id, performance.now() / 1000); });
     const h: Happening = { def, kids, helper: null, t: 0, props: [], solved: false, flag: false };
     this.live.push(h);
-    this.last = id;
+    this.seen.add(id);
+    this.wait = Math.max(this.wait, 14);
     def.begin(this.g, h);
-    if (def.id !== 'doze' && def.id !== 'tower' && def.id !== 'spill') this.g.director.notice(kids);
+    if (!def.extra) { this.g.ui.offer(kids[0], def.solve.slice(0, 3)); if (def.id !== 'doze' && def.id !== 'tower' && def.id !== 'spill') this.g.director.notice(kids); }
     return h;
   }
 
   update(dt: number) {
+    for (const h of this.kept) { h.t += dt; if (h.def.extra) h.def.tick?.(this.g, h); }
     for (const h of [...this.live]) {
       h.t += dt;
       h.def.tick?.(this.g, h);
-      if (h.t > 40) this.finish(h, null);
+      if (h.t > (h.def.extra ? 60 : 45)) this.finish(h, null);
     }
     if (!this.g.day.calm || this.g.activity || this.g.travel.on || this.g.dance.on || this.g.paused || this.g.dressing) return;
     this.wait -= dt;
     if (this.wait <= 0) {
-      this.wait = 60 + Math.random() * 30;
-      if (this.live.length >= 2) return;
-      const list = EVENTS.filter((e) => !this.off.has(e.id) && e.id !== this.last && (e.where === 'any' || e.where === this.g.place) && !this.live.some((h) => h.def.id === e.id));
-      for (let n = 0; n < 4 && list.length; n++) if (this.trigger(list[Math.floor(Math.random() * list.length)].id)) break;
+      this.wait = 32 + Math.random() * 18;
+      if (this.live.length < 2) this.next();
     }
   }
 
@@ -336,6 +366,12 @@ export class Events {
     const forAll = ['dance', 'music-on', 'go-see', 'go-out', 'slide'].includes(id);
     return { solved: true, skip, kids: who === null && !forAll && kids.length ? kids : undefined };
   }
+  /** 명령이 아닌 말을 들음. 아이가 물어본 것이 있으면 그 대답으로 듣는다. */
+  heard(who: Kid[]): boolean {
+    const h = this.live.find((e) => !e.solved && e.def.free && (!who.length || e.kids.some((k) => who.includes(k))));
+    if (h) this.finish(h, 'say');
+    return !!h;
+  }
   called(k: Kid): boolean {
     const h = this.live.find((e) => !e.solved && e.def.byName && e.kids.includes(k));
     if (h) this.finish(h, 'name');
@@ -350,10 +386,12 @@ export class Events {
     }
   }
   private freeHelper(h: Happening) { const f = h.helper; if (f && f.doing === 'event' && f.now?.secs === LONG) f.order([{ anim: 'stand', secs: 0.8, face: 'happy' }], 'event'); }
-  private clean(h: Happening, keep = false) {
+  private clean(h: Happening, keep = 0) {
     this.live = this.live.filter((e) => e !== h);
-    if (!keep) h.props.forEach((p) => p.removeFromParent());
-    else setTimeout(() => h.props.forEach((p) => p.removeFromParent()), 7000);
+    if (!this.live.length) this.g.ui.offer(null, []);
+    const away = () => { this.kept = this.kept.filter((o) => o !== h); h.props.forEach((p) => (h.def.drop ? h.def.drop(p) : p.removeFromParent())); };
+    if (!keep) away();
+    else { h.t = 0; this.kept.push(h); this.g.later(keep, away); }
   }
   private finish(h: Happening, by: string | null) {
     if (h.solved) return;
@@ -362,7 +400,7 @@ export class Events {
     else if (h.def.fade) h.def.fade(this.g, h);
     else for (const k of h.kids) if (k.doing === 'event') k.order([{ anim: 'stretch', secs: 2, face: 'happy' }], 'event');
     this.freeHelper(h);
-    this.clean(h, KEEP_AFTER.has(h.def.id));
+    this.clean(h, h.def.keep?.(by) ?? (h.def.id === 'birthday' ? 7 : 0));
   }
   clear() { for (const h of [...this.live]) { h.solved = true; this.clean(h); } }
 }

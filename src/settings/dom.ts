@@ -55,6 +55,52 @@ const P: Record<string, string> = {
   extra: '<circle cx="14" cy="25" r="8"/><circle cx="34" cy="25" r="8"/><path d="M22 24c1-2 3-2 4 0M4 20l2 2M44 20l-2 2"/>',
   paint: '<path d="M9 20h26v19a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3zM9 20a13 13 0 0 1 26 0"/><path d="M35 23c5 0 7 4 7 9" /><path d="M9 26h26" />',
 };
+// 대답할 때 쓰는 그림
+Object.assign(P, {
+  love: '<path d="M24 41C10 31 5 23 7 15c2-7 12-9 17 0 5-9 15-7 17 0 2 8-3 16-17 26z" fill="currentColor"/>',
+  smile: '<circle cx="24" cy="24" r="18"/><circle cx="17" cy="20" r="2.4" fill="currentColor" stroke="none"/><circle cx="31" cy="20" r="2.4" fill="currentColor" stroke="none"/><path d="M15 28c4 7 14 7 18 0"/>',
+  hug: '<circle cx="17" cy="12" r="6"/><circle cx="32" cy="15" r="5" fill="currentColor"/><path d="M7 41V30c0-7 5-10 10-10 4 0 6 2 8 5h11M41 41V30c0-4-3-7-8-7M14 32h20"/>',
+  thumb: '<path d="M8 22h8v19H8z" fill="currentColor"/><path d="M16 23l8-16c5 0 6 4 5 8l-1 5h9c3 0 5 3 4 6l-3 12c-1 2-2 3-4 3H16"/>',
+  star: '<path d="M24 5l6 12 13 2-9.500 9 2.500 13-12-6.500L12 41l2.500-13L5 19l13-2z" fill="currentColor"/>',
+  clap: '<path d="M14 42l-6-9c-2-4 0-6 3-4l4 3V14c0-4 5-4 5 0v11M34 42l6-9c2-4 0-6-3-4l-4 3V14c0-4-5-4-5 0v11M24 4v5M14 6l2 4M34 6l-2 4"/>',
+  hand: '<path d="M13 27V14c0-3 5-3 5 0v9V9c0-3 5-3 5 0v14V10c0-3 5-3 5 0v13V15c0-3 5-3 5 0v16c0 7-4 11-10 11-7 0-9-4-14-13-2-4 2-6 4-4z"/>',
+  yes: '<circle cx="24" cy="24" r="17"/><path d="M15 25l7 7 12-15"/>',
+  clock: '<circle cx="24" cy="24" r="18"/><path d="M24 13v12l8 5"/>',
+  find: '<circle cx="20" cy="20" r="13"/><path d="M30 30l12 12"/>',
+  look: '<path d="M4 24c10-15 30-15 40 0-10 15-30 15-40 0z"/><circle cx="24" cy="24" r="6" fill="currentColor"/>',
+  water: '<path d="M11 8h26l-4 34H15z"/><path d="M13 21c7-4 14 4 22 0l-2 21H15z" fill="currentColor"/>',
+  wash: '<path d="M24 6c8 10 12 15 12 22a12 12 0 0 1-24 0c0-7 4-12 12-22z" fill="currentColor"/>',
+  band: '<rect x="3" y="16" width="42" height="16" rx="8" transform="rotate(-35 24 24)"/><path d="M19 24h10M24 19v10"/>',
+  share: '<path d="M7 17h30l-8-8M41 31H11l8 8"/>',
+  together: '<circle cx="14" cy="13" r="6" fill="currentColor"/><circle cx="34" cy="13" r="6" fill="currentColor"/><path d="M14 21v19M34 21v19M14 26l10 5 10-5"/>',
+  sorry: '<circle cx="35" cy="19" r="6" fill="currentColor"/><path d="M29 23c-9-1-14 4-14 18M15 28l10 8"/>',
+  flower: '<circle cx="24" cy="17" r="4" fill="currentColor"/><circle cx="24" cy="9" r="5"/><circle cx="32" cy="17" r="5"/><circle cx="24" cy="25" r="5"/><circle cx="16" cy="17" r="5"/><path d="M24 30v13M24 40c-6 0-9-3-10-7M24 40c6 0 9-3 10-7"/>',
+  photo: '<rect x="5" y="14" width="38" height="26" rx="5"/><path d="M16 14l3-6h10l3 6"/><circle cx="24" cy="27" r="7" fill="currentColor"/>',
+  book: '<path d="M24 12c-5-4-12-4-18-2v28c6-2 13-2 18 2 5-4 12-4 18-2V10c-6-2-13-2-18 2zM24 12v28"/>',
+  quiet: '<circle cx="24" cy="24" r="18"/><circle cx="17" cy="19" r="2.4" fill="currentColor" stroke="none"/><circle cx="31" cy="19" r="2.4" fill="currentColor" stroke="none"/><path d="M24 25v14M19 30h10"/>',
+  careful: '<path d="M24 6l20 35H4z"/><path d="M24 18v11M24 35v.500"/>',
+  letgo: '<path d="M4 20c6-10 14-8 20 0 6-8 14-10 20 0-8-3-14-1-20 6-6-7-12-9-20-6z" fill="currentColor"/><path d="M14 40l10-6 10 6"/>',
+  trash: '<path d="M10 15h28l-3 27H13zM6 15h36M19 15V8h10v7M20 23v11M28 23v11"/>',
+  open: '<path d="M10 24h28v18H10zM10 24L5 13M38 24l5-11M24 19V5M18 10l6-6 6 6"/>',
+  zip: '<path d="M18 5v38M30 5v38M18 10h6M30 15h-6M18 20h6M30 25h-6"/><rect x="19" y="29" width="10" height="13" rx="3" fill="currentColor"/>',
+  tie: '<path d="M24 24C12 10 4 14 6 22s11 8 18 2zM24 24c12-14 20-10 18-2s-11 8-18 2zM24 24l-9 18M24 24l9 18"/>',
+  greet: '<path d="M13 27V14c0-3 5-3 5 0v9V9c0-3 5-3 5 0v14V10c0-3 5-3 5 0v13V15c0-3 5-3 5 0v16c0 7-4 11-10 11-7 0-9-4-14-13-2-4 2-6 4-4zM38 6c3 2 5 5 5 9M5 6C3 8 2 11 2 14"/>',
+  sprout: '<path d="M24 42V22M24 24C24 12 14 9 6 10c0 9 7 15 18 14zM24 20c0-9 8-13 18-12 0 9-7 14-18 12z" fill="currentColor"/><path d="M12 42h24"/>',
+  party: '<path d="M6 42l10-26 16 16z" fill="currentColor"/><path d="M26 14c0-5 4-6 4-10M34 22c5 0 6-4 10-4M31 17l8-8"/>',
+  strong: '<path d="M8 40V26c0-4 3-6 6-6h20c4 0 6 3 6 6v6c0 6-4 9-9 9H8zM16 20v9M24 20v9M32 20v9" fill="none"/><path d="M12 9l-3-5M24 9V3M36 9l3-5"/>',
+  gift: '<rect x="7" y="20" width="34" height="22" rx="3"/><path d="M4 13h40v8H4zM24 13v29M24 13c-10 0-12-9-5-9 4 0 5 5 5 9zM24 13c10 0 12-9 5-9-4 0-5 5-5 9z"/>',
+  sing: '<rect x="17" y="5" width="14" height="19" rx="7" fill="currentColor"/><path d="M12 20c0 16 24 16 24 0M24 32v11M17 43h14"/>',
+  bunny: '<path d="M17 20C10 4 18 2 21 17M31 20C38 4 30 2 27 17"/><circle cx="24" cy="30" r="13"/><circle cx="19" cy="28" r="2" fill="currentColor" stroke="none"/><circle cx="29" cy="28" r="2" fill="currentColor" stroke="none"/><path d="M22 34l2 2 2-2"/>',
+  toilet: '<circle cx="14" cy="9" r="5" fill="currentColor"/><circle cx="34" cy="9" r="5" fill="currentColor"/><path d="M14 17v25M8 19v11M20 19v11M34 17l-8 16h16zM31 33v9M37 33v9"/>',
+  wind: '<path d="M4 18h26c8 0 8-11 1-11-4 0-5 3-5 5M4 27h34c7 0 7 11 0 11-4 0-5-2-5-5M4 36h18"/>',
+});
+/** 명령마다 어울리는 그림 */
+export const ANSWERS: Record<string, string> = {
+  okay: 'smile', 'no-cry': 'smile', hug: 'hug', love: 'love', good: 'thumb', best: 'star', pretty: 'flower', thanks: 'gift', congrats: 'party', clap: 'clap', yes: 'yes', fighting: 'strong',
+  help: 'hand', 'come-here': 'come', 'come-front': 'come', wait: 'clock', yield: 'share', share: 'share', 'play-together': 'together', 'hold-hands': 'together', sorry: 'sorry', find: 'find', look: 'look', 'go-see': 'look',
+  water: 'water', 'wash-hands': 'wash', wipe: 'wash', tissue: 'wash', band: 'band', zip: 'zip', tie: 'tie', open: 'open', trash: 'trash', tidy: 'tidy', careful: 'careful', 'let-go': 'letgo', quiet: 'quiet', stop: 'close', walk: 'careful', greet: 'greet', tell: 'smile',
+  sit: 'sit', play: 'play', dance: 'dance', 'music-on': 'dance', sing: 'sing', photo: 'photo', story: 'book', book: 'book', blocks: 'play', house: 'inside', 'change-clothes': 'suit', snack: 'snack', lunch: 'lunch', toilet: 'toilet', flower: 'sprout', plant: 'sprout', slide: 'slide', swing: 'slide', 'go-out': 'out', 'go-in': 'inside', stand: 'gym', bunny: 'bunny', stage: 'sing', laps: 'run', 'go-seat': 'sit',
+};
 export function icon(name: string): SVGSVGElement {
   const t = document.createElement('template');
   t.innerHTML = `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] ?? ''}</svg>`;

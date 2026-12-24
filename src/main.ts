@@ -4,7 +4,7 @@ import { DebugPanel } from './debug/debug-panel';
 import type { Kid } from './kids/kid';
 import { ACTIONS, type PlaceId } from './play/actions';
 import { Game } from './play/game';
-import { el, icon } from './settings/dom';
+import { ANSWERS, el, icon } from './settings/dom';
 import { loadOptions, saveOptions } from './settings/options';
 import { loadRoster, readRoster, SAMPLE, saveRoster, type Roster } from './settings/roster';
 import { genderPick, rosterFromNames, rosterPicker, SettingsUi } from './settings/settings-ui';
@@ -42,6 +42,7 @@ async function boot() {
   const flashEl = el('div', { class: 'flash' });
   document.body.append(eyelids, flashEl, curtainEl);
   let wardrobe: WardrobeUi;
+  let offer: (k: Kid | null, ids: string[]) => void = () => {};
   const game = new Game(structuredClone(found ?? SAMPLE), {
     curtain(mid) {
       curtainEl.classList.add('shut');
@@ -50,6 +51,7 @@ async function boot() {
     openWardrobe(k) { wardrobe.open(k); },
     saveLook(k) { keepLook(k); },
     eyes(shut) { eyelids.classList.toggle('shut', shut); },
+    offer(k, ids) { offer(k, ids); },
     flash() { flashEl.classList.remove('go'); void flashEl.offsetWidth; flashEl.classList.add('go'); },
   });
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -102,16 +104,29 @@ async function boot() {
     stairs: () => [],
   };
   /** 부른 아이 옆에 뜨는 그림 단추 */
-  const showPics = (kid: Kid | null) => {
+  /** 겪고 있는 일에 해 줄 수 있는 말 */
+  const answers = (ids: string[]) => ids.slice(0, 3).map((id): [string, string] => [ANSWERS[id] ?? 'smile', ACTIONS.find((a) => a.id === id)!.say]);
+  let offered = false;
+  offer = (k, ids) => {
+    // 아이가 직접 연 그림은 건드리지 않는다.
+    if (wardrobe.isOpen || (pics.classList.contains('open') && !offered)) return;
+    if (!k) { if (offered) hidePics(); return; }
+    showPics(k, answers(ids), 25000);
+    offered = true;
+  };
+  const showPics = (kid: Kid | null, only?: [string, string][], stay = 9000) => {
     clearTimeout(picTimer);
+    offered = false;
     const who = kid ? kid.name : '얘들아';
-    const list: [string, string][] = kid
+    const now = kid && !only ? game.events.of(kid) : undefined;
+    const list: [string, string][] = only ?? (now ? answers(now.def.solve) : kid
       ? [['sit', '앉아'], ['play', '놀아'], ['tidy', '정리해'], ['come', '이리 와'], ['dance', '춤춰'], ['splits', '다리 찢어'], ['suit', '옷 입히기 하자']]
-      : [...HERE[game.place](), ...PLACES.filter(([, , p]) => p !== game.place).map(([i, s]): [string, string] => [i, s])];
+      : [...HERE[game.place](), ...(game.activity || game.dance.on || !game.day.calm ? [] : [['gift', '무슨 일이야']] as [string, string][]), ...PLACES.filter(([, , p]) => p !== game.place).map(([i, s]): [string, string] => [i, s])]);
     pics.replaceChildren(...list.map(([i, say]) => el('button', { 'aria-label': say, onclick: () => { hidePics(); panel.show(game.hearText(`${who} ${say}`)); } }, icon(say === '그만' ? 'close' : i))));
     pics.classList.toggle('many', !kid);
+    pics.classList.toggle('few', list.length < 4);
     pics.classList.add('open');
-    picTimer = window.setTimeout(hidePics, 9000);
+    picTimer = window.setTimeout(hidePics, stay);
   };
   bell.onclick = () => { game.sound.effect('bell'); game.kids.forEach((k) => { k.attention = 4; }); game.director.wide(); showPics(null); };
   closet.onclick = () => { hidePics(); game.openWardrobe(); };
@@ -125,7 +140,7 @@ async function boot() {
     if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return t.id === 'say';
     return !document.querySelector('.sheet:not([hidden])');
   };
-  addEventListener('keydown', (e) => { if (forWalking(e) && director.key(e.code, true)) { e.preventDefault(); hidePics(); } });
+  addEventListener('keydown', (e) => { if (forWalking(e) && director.key(e.code, true)) { e.preventDefault(); if (pics.classList.contains('many')) hidePics(); } });
   addEventListener('keyup', (e) => { director.key(e.code, false); });
   addEventListener('blur', () => director.letGo());
   const pad = el('div', { class: 'pad' });

@@ -232,6 +232,7 @@ export class SettingsUi {
     const { options } = this.host;
     return [
       el('p', { class: 'dim' }, '끄면 그 상황은 일어나지 않아요.'),
+      el('p', { class: 'dim' }, `모두 ${EVENTS.length}가지예요. 조금씩 다르게 돌아가며 나와요.`),
       ...EVENTS.map((e) => el('label', { class: 'row' }, e.label, el('input', { id: `ev-${e.id}`, type: 'checkbox', checked: !options.off.includes(e.id), onchange: (x: Event) => { const on = (x.target as HTMLInputElement).checked; options.off = on ? options.off.filter((o) => o !== e.id) : [...options.off, e.id]; saveOptions(options); this.host.optionsChanged(); } }))),
     ];
   }

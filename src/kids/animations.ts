@@ -149,6 +149,16 @@ export const ANIMS: Record<string, Anim> = {
   hop: (t) => pose({ sh: [-0.15, 0, 0.1], el: [-0.5, -0.5, 0], hip: [0, -0.2, -0.05], y: STAND_Y + abs(sin(t * 6)) * 0.02, lean: [0, 0, sin(t * 6) * 0.05] }),
   whisper: (t, c) => pose({ ...SIT, spine: [0.05, 0, (c.seed % 2 > 1 ? 1 : -1) * 0.12], shR: [-1.1, 0.4, -0.1], elR: [-1.9, 0.2, 0], shL: [-0.55, 0, 0.1], elL: [-0.8, -0.4, 0], head: [0, sin(t * 2) * 0.05, 0] }),
 
+  // 유치원에서 일어나는 일 (play/scenes.ts)
+  tummy: (t) => pose({ sh: [-0.5, 0, 0], el: [-1.45, -0.75, 0], spine: [0.3 + sin(t * 2) * 0.03, 0, 0], head: [0.22, 0, sin(t * 1.3) * 0.08], y: STAND_Y - 0.01 }),
+  hiccup: (t) => { const c = t % 1.5, u = c < 0.25 ? sin((c / 0.25) * PI) : 0; return pose({ y: STAND_Y + u * 0.05, sh: [-0.3, 0, 0.12 + u * 0.25], el: [-1.2, -0.5, 0], head: [-u * 0.3, 0, 0], spine: [-u * 0.12, 0, 0] }); },
+  glue: (t) => { const u = abs(sin(t * 3.4)); return pose({ sh: [-1.05, 0, 0.05 + u * 0.05], el: [-0.95, -0.5 + u * 0.08, 0], spine: [0.1, 0, sin(t * 3.4) * 0.06], head: [0.25, 0, 0] }); },
+  craftStand: (t) => pose({ sh: [-0.55, 0, 0.04], el: [-1.3 + sin(t * 4) * 0.12, -0.55, 0], spine: [0.2, 0, 0], head: [0.42, 0, sin(t * 1.4) * 0.08] }),
+  phone: (t) => pose({ shR: [-0.75, 0.2, -0.45], elR: [-2.25, 0.1, 0], shL: [0.04, 0, 0.17], head: [0, sin(t * 1.4) * 0.1, -0.1], lean: [0, 0, sin(t * 1.7) * 0.03] }),
+  hero: (t) => pose({ shR: [0, 0, -2.75], elR: [0, 0, 0], shL: [0, 0, 0.75], elL: [0, 0, 1.7], hip: [0, 0, 0.14], head: [-0.1, 0, 0], y: STAND_Y + abs(sin(t * 2)) * 0.015 }),
+  stallKeeper: (t) => pose({ sh: [-0.7 + sin(t * 2) * 0.08, 0, 0.45], el: [-0.5, 0, 0], head: [0, sin(t * 1.5) * 0.12, 0.05], y: STAND_Y + abs(sin(t * 3)) * 0.015 }),
+  balanceStand: (t) => pose({ hipL: [-1.1, 0.4, 0.1], knL: [1.7, 0, 0], sh: [0, 0, 1.5 + sin(t * 2) * 0.12], el: [0, 0, 0], lean: [0, 0, sin(t * 2.4) * 0.06], dx: -0.04 }),
+
   // 강당에서 하는 체조와 놀이
   jack: (t) => { const u = abs(sin(t * 4.4)); return pose({ y: STAND_Y + abs(sin(t * 8.8)) * 0.05, sh: [0, 0, mix(0.2, 2.8, u)], el: [0, 0, 0], hip: [0, 0, mix(0.02, 0.42, u)], ft: [0.2, 0, 0] }); },
   squat: (t) => { const u = (1 - cos(t * 3.2)) / 2; return pose({ y: mix(STAND_Y, 0.25, u), hip: [-1.25 * u, 0, 0.2 * u], kn: [1.75 * u, 0, 0], ft: [-0.4 * u, 0, 0], spine: [0.3 * u, 0, 0], sh: [-1.45 * u, 0, 0.1], el: [-0.1, 0, 0] }); },

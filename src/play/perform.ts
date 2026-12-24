@@ -12,6 +12,7 @@ import { Follow, Photo, RollCall, Story } from './lessons';
 import { Lunch } from './lunch';
 import { BallPairs, Course, HideSeek, laps, Parachute, PeClass, RedLight, Shooting, Tag, TugWar } from './sports';
 import { DANCE_ACTIONS } from './dance';
+import { ON_CALL } from './scenes';
 import type { Game } from './game';
 import { startMimic } from './mimic';
 import { isTrick, trickSteps } from './tricks';
@@ -162,7 +163,22 @@ function together({ g, kids, everyone, give, reply }: Ctx, left: string, right: 
   if (!ps.length) reply(kids);
 }
 
+/** 말로 시켜서 바로 벌어지는 상황 */
+const scene = (id: string) => ({ g, kids, everyone, reply }: Ctx) => {
+  g.activity?.finish(false);
+  if (g.dance.on) g.dance.stop();
+  if (!g.day.calm) g.day.set('free');
+  if (!g.events.call(id, everyone ? undefined : kids[0])) reply(kids);
+};
+
 const SPECIAL: Record<string, (x: Ctx) => void> = {
+  ...Object.fromEntries(Object.entries(ON_CALL).map(([id, s]) => [id, scene(s)])),
+  // 겪고 있는 아이는 다시 말해 주고, 아무 일도 없으면 새 일이 하나 벌어진다.
+  happen: ({ g, kids, everyone, reply }) => {
+    const now = g.events.live.find((h) => !h.solved && (everyone || h.kids.some((k) => kids.includes(k)))) ?? g.events.live.find((h) => !h.solved);
+    if (now) { const line = now.kids[0].now?.say; if (line) g.say(now.kids[0], line); g.director.on(now.kids, 6); g.ui.offer(now.kids[0], now.def.solve.slice(0, 3)); return; }
+    if (g.activity || g.dance.on || !g.day.calm || !g.events.next()) reply(kids);
+  },
   sit: ({ g, kids, c, give, reply }) => {
     const chair = /자리|의자/.test(c.action.part) && kids[0].area.spots.has('chair');
     const mat = /매트/.test(c.action.part);

@@ -79,7 +79,9 @@ export class Director {
 
   on(kids: Kid[], secs = 6) { this.focus = kids; this.until = this.clock + secs; }
   /** 돌발상황 쪽을 살짝 본다. 선생님이 부른 아이를 보고 있으면 그대로 둔다. */
-  notice(kids: Kid[]) { if (this.clock > this.until - 1) this.on(kids, 5); }
+  /** aim은 바라볼 높이. 바닥의 물건은 낮게, 하늘은 높게 본다. */
+  notice(kids: Kid[], aim = 0.66) { if (this.clock > this.until - 1) { this.on(kids, 5); this.aim = aim; } }
+  private aim = 0.66;
   /** 반 전체를 본다. */
   wide() { this.until = 0; this.whole = this.clock + 5; }
   enter(area: Area, at: { x: number; z: number; yaw: number } = area.stand) {
@@ -191,7 +193,7 @@ export class Director {
       const d = Math.max(0.6, Math.hypot(x - this.x, z - this.z));
       let spread = 0.75;
       for (const k of list) spread = Math.max(spread, Math.hypot(k.x - x, k.z - z) + 0.75);
-      this.glance(Math.atan2(x - this.x, z - this.z), THREE.MathUtils.clamp(Math.atan2(y + 0.66 - EYE - this.y, d), -0.6, 0.25), dt);
+      this.glance(Math.atan2(x - this.x, z - this.z), THREE.MathUtils.clamp(Math.atan2(y + this.aim - EYE - this.y, d), -0.6, 0.25), dt);
       // 멀리 있는 아이는 눈여겨보듯 조금 크게 보인다.
       if (near) want = THREE.MathUtils.clamp((2 * Math.atan((spread * 1.15) / Math.min(d, 6)) * 180) / Math.PI / Math.min(1, this.aspect), this.base * 0.84, this.base);
     } else { this.lookYaw.v *= Math.exp(-6 * dt); this.lookPitch.v *= Math.exp(-6 * dt); }

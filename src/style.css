@@ -33,7 +33,9 @@ body.typing-on .corner.left,body.typing-on .corner.right,body.typing-on .pics{bo
 .pics.many{max-width:min(100% - 24px,640px)}
 .pad{display:none;position:fixed;z-index:3;left:max(14px,env(safe-area-inset-left));top:50%;grid-template-columns:repeat(3,56px);grid-template-rows:repeat(2,56px);gap:6px;transform:translateY(-50%)}
 .touch .pad{display:grid}
-.hud:has(.pics.open) .pad{display:none}
+@media(max-height:480px){.pad{top:12px;transform:none}}
+@media(max-width:620px){.pad{top:27%}}
+.hud:has(.pics.open:not(.few)) .pad{display:none}
 .pad button{width:56px;height:56px;padding:15px;border-radius:18px;opacity:.86;touch-action:none}
 .pad .up{grid-area:1/2}.pad .left{grid-area:2/1}.pad .down{grid-area:2/2}.pad .right{grid-area:2/3}
 .pad .left svg{transform:rotate(-90deg)}.pad .right svg{transform:rotate(90deg)}.pad .down svg{transform:rotate(180deg)}

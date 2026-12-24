@@ -33,6 +33,8 @@ export interface GameUi {
   saveLook(k: Kid): void;
   /** 선생님이 눈을 감고 뜬다 (숨바꼭질) */
   eyes(shut: boolean): void;
+  /** 이 아이에게 해 줄 수 있는 말을 그림 단추로 보여 준다. 아이가 없으면 거둔다. */
+  offer(k: Kid | null, ids: string[]): void;
   /** 사진 찍는 불빛 */
   flash(): void;
 }
@@ -148,6 +150,7 @@ export class Game {
       this.safe(() => perform(this, h), () => this.kids.forEach((k) => { if (!k.now && !k.queue.length) k.order([]); }));
     }
     if (did) return h;
+    if (h.leftover && this.events.heard(this.byName(h.names.map((n) => n.name)))) return h;
 
     if (h.names.length) {
       const kids = this.byName(h.names.map((n) => n.name));
