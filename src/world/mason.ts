@@ -85,6 +85,7 @@ export function painting(w: number, h: number, draw: (c: CanvasRenderingContext2
   draw(canvas.getContext('2d')!);
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  // 비스듬히 본 바닥 무늬가 뭉개지거나 어른거리지 않게 한다. 기기가 못 하면 three가 알아서 낮춘다.
+  t.anisotropy = 16;
   return t;
 }

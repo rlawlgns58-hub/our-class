@@ -145,7 +145,7 @@ export class Game {
     const did = h.actions.length > 0;
     if (h.clauses.length) {
       if (this.echo) h.clauses.forEach((c) => { c.who ??= 'all'; });
-      perform(this, h);
+      this.safe(() => perform(this, h), () => this.kids.forEach((k) => { if (!k.now && !k.queue.length) k.order([]); }));
     }
     if (did) return h;
 
@@ -399,20 +399,28 @@ export class Game {
   }
 
   // ── 매 프레임 ──
+  /** 한 군데가 잘못되어도 놀이는 이어진다. 잘못된 일만 접고 다음으로 간다. */
+  safe(run: () => void, undo?: () => void) {
+    try { run(); }
+    catch (e) { console.error(e); try { undo?.(); } catch (e2) { console.error(e2); } }
+  }
   private timers: { left: number; run: () => void }[] = [];
   later(secs: number, run: () => void) { this.timers.push({ left: secs, run }); }
   update(dt: number) {
     if (this.paused) return;
-    for (const t of [...this.timers]) { t.left -= dt; if (t.left <= 0) { this.timers.splice(this.timers.indexOf(t), 1); t.run(); } }
+    for (const t of [...this.timers]) { t.left -= dt; if (t.left <= 0) { this.timers.splice(this.timers.indexOf(t), 1); this.safe(t.run); } }
     this.sound.update();
     this.day.update(dt);
-    this.travel.update(dt);
+    this.safe(() => this.travel.update(dt), () => this.travel.rescue());
     this.day.checkGone(dt);
-    if (!this.frozen) { this.events.update(dt); this.activity?.update(dt); this.chatter(dt); }
+    if (!this.frozen) { this.safe(() => this.events.update(dt), () => this.events.clear()); this.safe(() => this.activity?.update(dt), () => this.activity?.finish(false)); this.chatter(dt); }
     if (this.place === 'cafe') this.cafe.update(dt);
-    updateMimic(this, dt);
+    this.safe(() => updateMimic(this, dt));
     // 앞사람을 먼저 움직여야 따라 하는 아이가 밀리지 않는다.
-    for (const k of this.kids) k.update(dt, this.kids);
+    for (const k of this.kids) {
+      this.safe(() => k.update(dt, this.kids), () => k.order([]));
+      if (!Number.isFinite(k.x + k.y + k.z + k.yaw)) { k.order([]); Object.assign(k, { x: 0, y: 0, z: 2, yaw: 0 }); }
+    }
     this.rescueToys();
     if (this.afterTidy && this.toysLeft() === 0 && this.kids.every((k) => k.doing !== 'order' || k.animName === 'sit')) { this.afterTidy = false; if (this.day.phase === 'free') this.day.set('meeting'); }
     this.director.update(dt, this.kids);
@@ -443,9 +451,9 @@ export class Game {
     if (disco.visible) {
       const b = this.sound.beat;
       disco.children.forEach((s, i) => {
-        const a = b * 0.22 + i * 0.9;
+        const a = b * 0.08 + i * 0.9;
         s.position.set(Math.sin(a) * (1.4 + (i % 3)), 0.025 + i * 0.001, 1.3 + Math.cos(a * 1.3) * 1.8);
-        ((s as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.2 + 0.3 * Math.abs(Math.cos(b * Math.PI + i));
+        ((s as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.24 + 0.08 * Math.sin(b * 0.4 + i);
       });
     }
     toiletDoor.rotation.y += ((this.doorOpen ? -1.2 : 0) - toiletDoor.rotation.y) * Math.min(1, dt * 8);

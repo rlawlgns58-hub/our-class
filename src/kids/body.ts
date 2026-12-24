@@ -138,7 +138,7 @@ export class Body {
     this.canvas.width = this.canvas.height = FACE_PX;
     this.tex = new THREE.CanvasTexture(this.canvas);
     this.tex.colorSpace = THREE.SRGBColorSpace;
-    this.tex.anisotropy = 4;
+    this.tex.anisotropy = 16;
     const half = 1.0;
     const geo = new THREE.SphereGeometry(HEAD_R * 1.008, 28, 28, Math.PI / 2 - half, half * 2, Math.PI / 2 - half, half * 2);
     this.faceMesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: this.tex, transparent: true, roughness: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));

@@ -18,6 +18,7 @@ export class Travel {
   climbing = false;
   private t = 0;
   private dir = 1;
+  private to: PlaceId = 'in';
   private pending: Heard | null = null;
   constructor(private g: Game) {}
 
@@ -34,6 +35,7 @@ export class Travel {
     if (g.place === to) { then?.(); return; }
     const from = g.place as PlaceId;
     this.on = true;
+    this.to = to;
     this.pending = null;
     g.settle();
     const legs: [number, number][] = [];
@@ -68,6 +70,7 @@ export class Travel {
   private wait: ((dt: number) => void) | null = null;
 
   private climb([from, to]: [number, number], careful: boolean, done: () => void) {
+    if (!this.on) return;
     const { g } = this;
     const s = g.stairs;
     s.floors(Math.min(from, to));
@@ -126,5 +129,12 @@ export class Travel {
     if (later) perform(g, later);
     else then?.();
   }
-  update(dt: number) { this.wait?.(dt); }
+  /** 가는 길에 무슨 일이 생겨도 계단이나 빈 복도에 남지 않고 가려던 곳에 닿는다. */
+  rescue() { if (!this.on) return; this.wait = null; this.climbing = false; this.arrive(this.to, undefined, false); }
+  private spent = 0;
+  update(dt: number) {
+    if (!this.on) { this.spent = 0; return; }
+    if ((this.spent += dt) > 75) { this.rescue(); return; }
+    this.wait?.(dt);
+  }
 }

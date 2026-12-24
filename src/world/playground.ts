@@ -22,8 +22,8 @@ export class Playground implements Area {
     const m = new Mason();
     const { grid, spots } = this;
     const grass = painting(512, 512, (c) => {
-      c.fillStyle = '#9ad47f'; c.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 1500; i++) { c.strokeStyle = ['#8bc971', '#a9dd8e', '#7fbf68'][i % 3]; c.lineWidth = 2; const x = (i * 131) % 512, y = (i * 211) % 509; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (i % 5) - 2, y - 8); c.stroke(); }
+      c.fillStyle = '#8fc47a'; c.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 1500; i++) { c.strokeStyle = ['#86bc70', '#98cc84', '#7fb56a'][i % 3]; c.lineWidth = 2; const x = (i * 131) % 512, y = (i * 211) % 509; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (i % 5) - 2, y - 8); c.stroke(); }
     });
     grass.wrapS = grass.wrapT = THREE.RepeatWrapping;
     grass.repeat.set(10, 10);
@@ -35,7 +35,7 @@ export class Playground implements Area {
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(40, 32, 16), new THREE.MeshBasicMaterial({ side: THREE.BackSide, toneMapped: false, fog: false, map: painting(16, 256, (c) => { const g = c.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#5fb6f0'); g.addColorStop(0.5, '#d8f1ff'); g.addColorStop(1, '#d8f1ff'); c.fillStyle = g; c.fillRect(0, 0, 16, 256); }) }));
     this.group.add(this.sky);
     const clouds = new Mason();
-    for (const [x, y, z, s] of [[-12, 9, -26, 1.6], [6, 11, -28, 2], [16, 8, -22, 1.4], [-3, 13, -30, 1.2]]) for (const [dx, dy, r] of [[-1.5, 0, 1], [0, 0.4, 1.4], [1.6, 0, 1.1]]) clouds.put(ball(16), '#ffffff', [x + dx * s, y + dy * s, z], { scale: [r * s, r * s * 0.75, r * s * 0.6] });
+    for (const [x, y, z, s] of [[-12, 9, -26, 1.6], [6, 11, -28, 2], [16, 8, -22, 1.4], [-3, 13, -30, 1.2]]) for (const [dx, dy, r] of [[-1.5, 0, 1], [0, 0.4, 1.4], [1.6, 0, 1.1]]) clouds.put(ball(16), '#f1f5f6', [x + dx * s, y + dy * s, z], { scale: [r * s, r * s * 0.75, r * s * 0.6] });
     for (const [x, z, s] of [[-14, -22, 6], [2, -25, 8], [16, -20, 7]]) m.put(ball(28), '#83c573', [x, -1.5, z], { scale: [s * 1.6, s * 0.65, s] });
 
     // 울타리와 나무

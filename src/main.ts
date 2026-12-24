@@ -34,7 +34,7 @@ async function boot() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 0.92;
+  renderer.toneMappingExposure = 0.83;
 
   const found = await firstRoster();
   const curtainEl = el('div', { class: 'curtain' });
@@ -45,7 +45,7 @@ async function boot() {
   const game = new Game(structuredClone(found ?? SAMPLE), {
     curtain(mid) {
       curtainEl.classList.add('shut');
-      setTimeout(() => { mid(); setTimeout(() => curtainEl.classList.remove('shut'), 250); }, 600);
+      setTimeout(() => { try { mid(); } finally { setTimeout(() => curtainEl.classList.remove('shut'), 250); } }, 600);
     },
     openWardrobe(k) { wardrobe.open(k); },
     saveLook(k) { keepLook(k); },
@@ -118,11 +118,11 @@ async function boot() {
 
   // ── 걸어 다니기 ──
   const { director } = game;
-  /** 글자 칸에서도 위아래 화살표로 걷고, 칸이 비었으면 좌우 화살표로 돈다. */
+  /** 화살표 키는 글자 칸을 누른 뒤에도 늘 걷고 도는 데 쓴다. */
   const forWalking = (e: KeyboardEvent) => {
-    if (game.paused || wardrobe.isOpen || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
+    if (game.paused || wardrobe.isOpen || e.ctrlKey || e.metaKey || e.altKey) return false;
     const t = e.target;
-    if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return t.id === 'say' && (/^Arrow(Up|Down)$/.test(e.code) || (/^Arrow/.test(e.code) && !(t as HTMLInputElement).value));
+    if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return t.id === 'say';
     return !document.querySelector('.sheet:not([hidden])');
   };
   addEventListener('keydown', (e) => { if (forWalking(e) && director.key(e.code, true)) { e.preventDefault(); hidePics(); } });
@@ -198,29 +198,39 @@ async function boot() {
   applyOptions();
 
   // ── 크기와 화질 ──
-  let quality = Math.min(devicePixelRatio, 2);
-  const resize = () => { renderer.setPixelRatio(quality); renderer.setSize(innerWidth, innerHeight, false); game.director.resize(innerWidth, innerHeight); };
+  // 보통 화면에서도 가장자리가 매끈하게 한 배 반으로 그려서 줄인다. 아주 큰 화면에서는 그릴 점의 수를 막아 둔다.
+  const best = () => Math.max(1, Math.min(2, Math.max(devicePixelRatio, 1.5), Math.sqrt(5e6 / (innerWidth * innerHeight))));
+  let ease = 1;
+  const resize = () => { renderer.setPixelRatio(Math.max(0.8, best() * ease)); renderer.setSize(innerWidth, innerHeight, false); game.director.resize(innerWidth, innerHeight); };
   addEventListener('resize', resize);
   resize();
+  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+  canvas.addEventListener('webglcontextrestored', resize);
 
   let last = performance.now();
   let slow = 0, frames = 0, since = last;
+  /** 화질을 낮추기 전의 빠르기. 낮춰도 빨라지지 않으면 되돌리고 그만둔다. */
+  let before = 0;
   const frame = (now: number) => {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
     last = now;
     game.update(dt);
-    renderer.render(game.scene, game.director.camera);
+    renderer.render(game.scene, director.camera);
     frames++;
-    if (now - since > 2000) {
-      const fps = (frames * 1000) / (now - since);
-      // 30장 아래로 떨어지면 화질을 조금씩 낮춰 부드러움을 지킨다.
-      if (fps < 33 && document.visibilityState === 'visible') { if (++slow >= 2 && quality > 0.75) { quality = Math.max(0.75, quality * 0.8); slow = 0; resize(); } else if (slow >= 3 && game.scene.environmentIntensity) { renderer.shadowMap.autoUpdate = true; } } else slow = 0;
-      frames = 0; since = now;
+    if (now - since <= 2500) return;
+    const fps = (frames * 1000) / (now - since);
+    frames = 0; since = now;
+    if (document.hidden || game.paused) { slow = 0; return; }
+    if (before) {
+      if (fps < before * 1.12 && fps > 24) { ease /= 0.8; resize(); before = Infinity; }
+      else if (before !== Infinity) before = 0;
     }
+    slow = fps < 48 ? slow + 1 : 0;
+    if (slow >= 2 && !before && ease > 0.45) { before = fps; ease *= 0.8; slow = 0; resize(); }
   };
   if (!new URLSearchParams(location.search).has('step')) renderer.setAnimationLoop(frame);
   Object.assign(window, { tick: (secs: number, draw = true) => { for (let t = 0; t < secs; t += 1 / 30) game.update(1 / 30); if (draw) renderer.render(game.scene, game.director.camera); } });
-  document.addEventListener('visibilitychange', () => { director.letGo(); last = performance.now(); if (document.hidden) { void game.sound.ctx?.suspend(); ear.stop(); } else { void game.sound.ctx?.resume(); if (earOn) ear.start(); } });
+  document.addEventListener('visibilitychange', () => { director.letGo(); last = since = performance.now(); frames = 0; if (document.hidden) { void game.sound.ctx?.suspend(); ear.stop(); } else { void game.sound.ctx?.resume(); if (earOn) ear.start(); } });
 
   // ── 시작 ──
   game.paused = true;
@@ -266,7 +276,7 @@ async function boot() {
       el('h3', {}, '우리 반 친구'), el('p', { class: 'dim' }, `성을 빼고 이름만 넣어요. 이름 옆에서 성별을 고르면 목소리가 달라져요. 이 브라우저에만 저장돼요. ${count}`),
       names, el('div', { class: 'row' }, rosterPicker((r) => { draft = r; names.value = ''; showList(); note.textContent = `친구 ${r.friends.length}명을 불러왔어요.`; }, (t) => { note.textContent = t; })), note, list,
       el('h3', {}, '마이크'), el('p', { class: 'dim' }, '크롬은 말소리를 브라우저 회사 서버로 보내 글자로 바꿔요. 이 놀이는 녹음을 저장하지 않아요. 마이크 단추를 켤 때만 들어요.'),
-      el('h3', {}, '움직이기'), el('p', { class: 'dim' }, '선생님 눈으로 아이들을 봐요. 화살표 키로 걷고 돌아요. W A S D 키로도 걸을 수 있고, 화면을 끌면 둘러봐요. 휴대폰과 태블릿에는 화살표 단추가 나와요.'),
+      el('h3', {}, '움직이기'), el('p', { class: 'dim' }, '선생님 눈으로 아이들을 봐요. 위아래 화살표 키로 걷고, 양옆 화살표 키로 돌아요. 휴대폰과 태블릿에는 화살표 단추가 나와요.'),
       el('label', { class: 'check' }, typing, '글자로 말하는 칸 보이기'),
       el('button', { class: 'main', onclick: () => {
         if (draft) use(draft);

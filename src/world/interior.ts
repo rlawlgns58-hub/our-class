@@ -24,9 +24,9 @@ export function woodFloor(w: number, d: number, tint = 33): THREE.Mesh {
         const v = (((x * 13 + r * 57) % 17) + 17) % 17;
         c.fillStyle = `hsl(${tint + (v % 4)},${58 + (v % 6)}%,${74 + (v % 7) * 0.9}%)`;
         c.fillRect(x, r * 64, len, 64);
-        c.strokeStyle = 'rgba(150,100,50,.10)'; c.lineWidth = 1.5;
+        c.strokeStyle = 'rgba(150,100,50,.07)'; c.lineWidth = 1.5;
         for (let k = 0; k < 4; k++) { c.beginPath(); c.moveTo(x, r * 64 + 9 + k * 15); c.bezierCurveTo(x + len / 3, r * 64 + 4 + k * 15, x + len / 1.5, r * 64 + 16 + k * 15, x + len, r * 64 + 9 + k * 15); c.stroke(); }
-        c.strokeStyle = 'rgba(130,85,45,.32)'; c.lineWidth = 2; c.strokeRect(x, r * 64, len, 64);
+        c.strokeStyle = 'rgba(130,85,45,.22)'; c.lineWidth = 2; c.strokeRect(x, r * 64, len, 64);
         x += len;
       }
     }
@@ -74,7 +74,7 @@ export function shell(group: THREE.Group, o: { hw: number; z0: number; z1: numbe
   const lamps = new Mason();
   const n = o.lamps ?? 3;
   for (let i = 0; i < n; i++) for (const s of [-1, 1]) lamps.box(1.9, 0.07, 0.42, '#ffffff', [s * hw * 0.45, h - 0.04, z0 + (d * (i + 0.5)) / n], 0.03);
-  const lit = new THREE.Mesh(lamps.mesh().geometry, new THREE.MeshBasicMaterial({ color: '#fffbea', toneMapped: false }));
+  const lit = new THREE.Mesh(lamps.mesh().geometry, new THREE.MeshBasicMaterial({ color: '#f7efdc', toneMapped: false }));
   group.add(lit);
 }
 

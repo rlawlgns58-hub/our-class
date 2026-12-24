@@ -31,7 +31,7 @@ export class Gym implements Area {
     const floor = woodFloor(16.4, 16.4, 28);
     floor.position.z = 1;
     group.add(floor);
-    shell(group, { hw: 8, z0: -7, z1: 9, h: 4.8, wall: '#eef6fb', low: '#9fcdf0', lamps: 4 });
+    shell(group, { hw: 8, z0: -7, z1: 9, h: 4.8, wall: '#e2ecf0', low: '#9fcdf0', lamps: 4 });
 
     // 바닥 선
     const line = painting(1024, 768, (c) => {

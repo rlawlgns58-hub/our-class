@@ -5,9 +5,24 @@ import { turn, type Kid } from '../kids/kid';
 import type { Area } from '../world/classroom';
 
 const EYE = 1.52;
-const TURN = 2.0;
-const WALK = 2.5;
-const KEYS: Record<string, string> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'stepL', KeyD: 'stepR', KeyQ: 'left', KeyE: 'right', ShiftLeft: 'run', ShiftRight: 'run' };
+/** 눈이 어지럽지 않게 천천히 걷고 돈다. 갑자기 움직이거나 멈추지 않는다. */
+const WALK = 2.0;
+const TURN = 1.15;
+/** 저절로 고개를 돌릴 때의 가장 빠른 속도 */
+const GLANCE = 0.95;
+const KEYS: Record<string, string> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+/** 따라가는 값. 속도가 부드럽게 붙었다가 줄어든다. */
+class Glide {
+  v = 0;
+  step(d: number, time: number, max: number, dt: number) {
+    const w = 2 / time, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    // d는 남은 거리. 한 번에 따라갈 만큼만 잘라 가장 빠른 속도를 지킨다.
+    const c = THREE.MathUtils.clamp(d, -max * time, max * time);
+    const t = (this.v - w * c) * dt;
+    this.v = (this.v - w * t) * e;
+    return c + (t - c) * e;
+  }
+}
 
 export class Director {
   readonly camera = new THREE.PerspectiveCamera(58, 1, 0.1, 120);
@@ -26,7 +41,10 @@ export class Director {
   private touched = -99;
   private fov = 58;
   private base = 58;
-  private step = 0;
+  private speed = { go: 0, spin: 0 };
+  private lookYaw = new Glide();
+  private lookPitch = new Glide();
+  private blocked = 0;
   private aspect = 1;
   /** 옷장 화면에서 볼 아이 */
   mirror: Kid | null = null;
@@ -42,7 +60,7 @@ export class Director {
     // 세로 화면에서도 아이들이 잘리지 않게 넓게 본다.
     this.base = this.aspect > 1.25 ? 58 : Math.min(80, (2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(33)) / this.aspect) * 180) / Math.PI);
   }
-  get walking() { return this.held.size > (this.held.has('run') ? 1 : 0) || !!this.pad.go || !!this.pad.turn; }
+  get walking() { return this.held.size > 0 || !!this.pad.go || !!this.pad.turn; }
   get ox() { return this.area.ox; }
 
   /** 누른 키가 움직이는 키면 참 */
@@ -55,8 +73,8 @@ export class Director {
   letGo() { this.held.clear(); this.pad.go = this.pad.turn = 0; }
   drag(dx: number, dy: number) {
     this.touched = this.clock;
-    this.yaw += dx * 0.0042;
-    this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.0036, -1.1, 0.6);
+    this.yaw += dx * 0.0032;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.0028, -0.9, 0.5);
   }
 
   on(kids: Kid[], secs = 6) { this.focus = kids; this.until = this.clock + secs; }
@@ -71,6 +89,7 @@ export class Director {
     this.until = this.whole = 0;
     this.touched = -99;
     this.fov = this.base;
+    this.speed.go = this.speed.spin = this.lookYaw.v = this.lookPitch.v = 0;
     this.guide = null;
   }
   /** 이 장소에서 아이가 선생님을 보는 방향 */
@@ -94,7 +113,8 @@ export class Director {
   }
   /** 아이 앞에서는 멈춘다. 지나가게 옆으로는 갈 수 있다. */
   private bump(x: number, z: number) {
-    return this.crowd.some((k) => !k.hidden && k.area === this.area && k.distance({ x, z }) < 0.62 && k.distance({ x, z }) < k.distance(this));
+    // 오래 막혀 있으면 갇히지 않게 지나간다.
+    return this.blocked < 0.6 && this.crowd.some((k) => !k.hidden && k.area === this.area && k.distance({ x, z }) < 0.62 && k.distance({ x, z }) < k.distance(this));
   }
   private crowd: Kid[] = [];
   private move(dx: number, dz: number) {
@@ -109,33 +129,31 @@ export class Director {
     this.crowd = kids;
     const h = this.held;
     const go = (h.has('up') ? 1 : 0) - (h.has('down') ? 1 : 0) + this.pad.go;
-    const side = (h.has('stepR') ? 1 : 0) - (h.has('stepL') ? 1 : 0);
     const spin = (h.has('left') ? 1 : 0) - (h.has('right') ? 1 : 0) + this.pad.turn;
-    const speed = WALK * (h.has('run') ? 1.7 : 1);
-    let moved = 0;
     if (this.mirror) this.letGo();
-    else if (go || side || spin) {
-      this.touched = this.clock;
-      this.guide = null;
-      this.yaw += spin * TURN * dt;
-      const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
-      const n = Math.hypot(go, side) || 1;
-      const x0 = this.x, z0 = this.z;
-      this.move(((s * go - c * side) / n) * speed * dt, ((c * go + s * side) / n) * speed * dt);
-      moved = Math.hypot(this.x - x0, this.z - z0);
+    const ease = 1 - Math.exp(-7 * dt);
+    this.speed.go += (THREE.MathUtils.clamp(go, -0.7, 1) * WALK - this.speed.go) * ease;
+    this.speed.spin += (THREE.MathUtils.clamp(spin, -1, 1) * TURN - this.speed.spin) * ease;
+    if (go || spin) { this.touched = this.clock; this.guide = null; this.lookYaw.v = this.lookPitch.v = 0; }
+    if (!this.mirror && (Math.abs(this.speed.go) > 0.02 || Math.abs(this.speed.spin) > 0.01)) {
+      this.yaw += this.speed.spin * dt;
+      const x0 = this.x, z0 = this.z, d = this.speed.go * dt;
+      this.move(Math.sin(this.yaw) * d, Math.cos(this.yaw) * d);
+      const moved = Math.hypot(this.x - x0, this.z - z0);
+      this.blocked = go && moved < Math.abs(d) * 0.2 ? this.blocked + dt : Math.max(0, this.blocked - dt * 0.5);
+      // 걷는 동안에는 고개가 천천히 앞을 향한다.
+      if (go) this.pitch += (-0.14 - this.pitch) * (1 - Math.exp(-0.8 * dt));
     } else if (this.guide) {
       const p = this.guide();
       const k = 1 - Math.exp(-3 * dt);
-      moved = Math.abs(p.x - this.x) * k;
       this.x += (p.x - this.x) * k; this.z += (p.z - this.z) * k;
-      if (this.clock - this.touched > 2.5) { this.yaw += turn(this.yaw, p.yaw) * k; this.pitch += (p.pitch - this.pitch) * k; }
+      if (this.clock - this.touched > 2.5) this.glance(p.yaw, p.pitch, dt);
     } else this.turnToKids(dt, kids);
 
-    this.step += moved * 4.2;
     const floor = this.area.floorAt?.(this.x) ?? 0;
-    this.y += (floor - this.y) * (1 - Math.exp(-12 * dt));
+    this.y += (floor - this.y) * (1 - Math.exp(-6 * dt));
     if (Math.abs(floor - this.y) > 1.5) this.y = floor;
-    const eye = new THREE.Vector3(this.area.ox + this.x, this.y + EYE + Math.sin(this.step) * 0.022, this.z);
+    const eye = new THREE.Vector3(this.area.ox + this.x, this.y + EYE, this.z);
     const to = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)).multiplyScalar(4).add(eye);
     let fov = this.fov;
     if (this.mirror) {
@@ -173,12 +191,14 @@ export class Director {
       const d = Math.max(0.6, Math.hypot(x - this.x, z - this.z));
       let spread = 0.75;
       for (const k of list) spread = Math.max(spread, Math.hypot(k.x - x, k.z - z) + 0.75);
-      const k = 1 - Math.exp(-3.2 * dt);
-      this.yaw += turn(this.yaw, Math.atan2(x - this.x, z - this.z)) * k;
-      this.pitch += (THREE.MathUtils.clamp(Math.atan2(y + 0.66 - EYE - this.y, d), -0.75, 0.3) - this.pitch) * k;
+      this.glance(Math.atan2(x - this.x, z - this.z), THREE.MathUtils.clamp(Math.atan2(y + 0.66 - EYE - this.y, d), -0.6, 0.25), dt);
       // 멀리 있는 아이는 눈여겨보듯 조금 크게 보인다.
-      if (near) want = THREE.MathUtils.clamp((2 * Math.atan((spread * 1.15) / Math.min(d, 6)) * 180) / Math.PI / Math.min(1, this.aspect), this.base * 0.55, this.base);
-    }
-    this.fov += (want - this.fov) * (1 - Math.exp(-3 * dt));
+      if (near) want = THREE.MathUtils.clamp((2 * Math.atan((spread * 1.15) / Math.min(d, 6)) * 180) / Math.PI / Math.min(1, this.aspect), this.base * 0.84, this.base);
+    } else { this.lookYaw.v *= Math.exp(-6 * dt); this.lookPitch.v *= Math.exp(-6 * dt); }
+    this.fov += (want - this.fov) * (1 - Math.exp(-1.5 * dt));
+  }
+  private glance(yaw: number, pitch: number, dt: number) {
+    this.yaw += this.lookYaw.step(turn(this.yaw, yaw), 0.55, GLANCE, dt);
+    this.pitch += this.lookPitch.step(pitch - this.pitch, 0.6, 0.6, dt);
   }
 }
