@@ -30,6 +30,9 @@ const SEATED: Record<string, string> = { shh: 'sitShh', rps: 'sitRps', kokoko: '
 const CHANT = new Set(['rps', 'kokoko', 'hush', 'bunny', 'lion', 'duckling', 'elephant', 'penguin', 'fighting', 'belly-bow']);
 const SILENT = new Set(['found', 'give-up', 'chew', 'more', 'tray', 'lights-off', 'lights-on', 'freeze', 'unfreeze', 'faster', 'slower', 'music-off', 'yes']);
 
+/** 아이가 꾸며 둔 모습을 바꾸는 말. 이름을 부른 친구에게만 한다. */
+export const LOOKS = new Set(['costume', 'change-clothes', 'recolor', 'hat-on', 'hat-off', 'glasses-on', 'glasses-off', 'new-face', 'new-hair']);
+
 export function perform(g: Game, h: Heard) {
   if (g.travel.on) { g.travel.hear(h); return; }
   const touched = new Set<Kid>();
@@ -74,8 +77,13 @@ export function perform(g: Game, h: Heard) {
     const ev = g.events.hear(id, who);
     if (ev.skip) { replied = true; continue; }
 
+    // 꾸며 둔 모습은 이름을 부른 친구만 바꾼다. 혼잣말이나 "얘들아"로는 바뀌지 않는다.
+    const mine = LOOKS.has(id) && !c.action.negated;
+    if (mine && !named?.length && !g.justCalled()) { if (!ev.solved && who === 'all') g.askWho([g.kids[0].name]); replied = true; continue; }
+    if (id === 'recolor' && !/바[꿔꾸]|색으?로/.test(h.text.replace(/\s/g, ''))) { replied = true; continue; }
+
     // 이름 없이 말하면 8초 안에 부른 아이, 없으면 모두
-    let kids = ev.kids ?? (who === 'all' ? g.kids : who ?? g.recent() ?? g.kids);
+    let kids = (mine ? named ?? g.justCalled() : ev.kids) ?? (who === 'all' ? g.kids : who ?? g.recent() ?? g.kids);
     if (!c.action.negated && !SILENT.has(id)) g.remember(kids);
     kids = kids.filter((k) => !k.hidden || k.doing === 'order');
     const everyone = kids.length === g.kids.length;
@@ -86,7 +94,7 @@ export function perform(g: Game, h: Heard) {
     const spec = PLAIN[id];
     const need = c.action.negated ? undefined : WHERE[id];
     if (need && !need.some((p) => p === g.place)) {
-      const rest = h.clauses.slice(n).map((x) => ({ ...x, who: x.who ?? (everyone ? 'all' as const : kids.map((k) => k.name)) }));
+      const rest = h.clauses.slice(n).map((x) => ({ ...x, who: LOOKS.has(x.action.id) ? x.who : x.who ?? (everyone ? 'all' as const : kids.map((k) => k.name)) }));
       reply(kids, need[0] === 'cafe' ? '밥 먹으러 간다' : need[0] === 'gym' ? '강당 간다' : '네!');
       g.travel.go(need[0], () => perform(g, { ...h, clauses: rest }));
       return;

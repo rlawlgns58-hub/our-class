@@ -59,11 +59,13 @@ export function addHeard(roster: Roster, name: string, heard: string): AddResult
   const text = squash(heard);
   const friend = roster.friends.find((f) => f.name === name)!;
   if (text.length < 2) return 'too-short';
-  if (text.includes(name) || friend.heardAs.some((h) => text.includes(h))) return 'known';
+  // 외자 이름은 다른 말 속에도 있는 글자라서, 정말 부른 말인지 해석기에 물어본다.
+  const calls = (f: Friend, k: string) => (k.length > 1 ? text.includes(k) : parse(text, [{ ...f, name: k, heardAs: [] }]).names.length > 0);
+  if ([name, ...friend.heardAs].some((k) => calls(friend, k))) return 'known';
   if (text.length > 6) return 'too-long';
   for (const f of roster.friends) {
     if (f.name === name) continue;
-    if ([f.name, ...f.heardAs].some((k) => text.includes(k) || k.includes(text))) return 'other-friend';
+    if ([f.name, ...f.heardAs].some((k) => calls(f, k) || k.includes(text))) return 'other-friend';
   }
   const alone = parse(text, []);
   if (alone.actions.length || alone.everyone) return 'command';

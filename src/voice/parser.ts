@@ -1,7 +1,7 @@
 // 받아 적은 글에서 누구에게 무엇을 하라는 말인지 찾는다.
 import { ACTIONS, EVERYONE, type Action } from '../play/actions';
 import { isHangul, soundDistance, toSounds } from './hangul';
-import { similarFriends, type Friend, type NameHit } from './names';
+import { callNames, isSurname, oneLetterAt, similarFriends, type Friend, type NameHit } from './names';
 
 export interface ActionHit {
   id: string;
@@ -84,9 +84,33 @@ export function parse(text: string, friends: Friend[]): Heard {
       }
     }
   };
-  literal('exact', friends.map((f) => ({ name: f.name, key: f.name })));
+  literal('exact', friends.filter((f) => f.name.length > 1).map((f) => ({ name: f.name, key: f.name })));
   literal('heardAs', friends.flatMap((f) => f.heardAs.map((key) => ({ name: f.name, key: key.replace(/\s/g, '') }))
     .filter((x) => x.key.length > 1)));
+
+  // 외자 이름은 낱말 전체가 이름을 부르는 모양일 때만 이름이다. 명령 속의 같은 글자는 명령으로 둔다.
+  const single = friends.flatMap((f) => [...callNames(f, friends), ...f.heardAs].filter((k) => k.length === 1).map((key) => ({ name: f.name, key })));
+  const familyOf = (name: string, family: string) => friends.some((f) => f.name === name && (f.family ?? (f.name.length > 1 ? f.name[0] : '')) === family);
+  if (single.length) {
+    const now = view();
+    const orders = ACTIONS.flatMap((x) => [...now.matchAll(new RegExp(x.match, 'g'))].filter((m) => m[0]).map((m) => [m.index, m.index + m[0].length]));
+    const starts = src.flatMap((l, i) => (l.first ? [i] : []));
+    starts.forEach((from, w) => {
+      const word = now.slice(from, starts[w + 1]);
+      for (const { name, key } of single) {
+        const at = NOT_NAMES.has(word) ? -1 : oneLetterAt(word, key, starts.length === 1, (n) => orders.some(([s]) => s === from + n));
+        if (at < 0 || orders.some(([s, e]) => s <= from + at && e > from + at)) continue;
+        // "한늘아"처럼 다른 친구를 잘못 받아 적은 말일 수 있으면 짐작하지 않는다.
+        if (at && !familyOf(name, word.slice(0, at)) && similarFriends(word, friends.filter((f) => f.name.length > 1 && f.name !== name)).length) continue;
+        addName({ name, how: 'exact', distance: 0, at: from + at });
+        mask(from, at + 1);
+        // "김 솔아"의 성
+        const before = w ? now.slice(starts[w - 1], from) : '';
+        if (!at && isSurname(before) && !single.some((x) => x.key === before)) mask(starts[w - 1], before.length);
+        break;
+      }
+    });
+  }
 
   const everyoneAt = view().search(EVERYONE);
   if (everyoneAt >= 0) mask(everyoneAt, view().match(EVERYONE)![0].length);
@@ -173,14 +197,18 @@ export function parse(text: string, friends: Friend[]): Heard {
 function role(src: Letter[], hit: NameHit): 'subject' | 'object' | null {
   let tail = '';
   for (let i = hit.at; i < src.length && src[i].word === src[hit.at].word; i++) tail += src[i].ch;
-  const at = tail.indexOf(hit.name);
-  if (at >= 0) tail = tail.slice(at + hit.name.length);
+  const key = tail.startsWith(hit.name) ? hit.name : hit.how === 'exact' ? tail[0] : hit.name;
+  const at = tail.indexOf(key);
+  if (at >= 0) tail = tail.slice(at + key.length);
   if (/(?:을|를|처럼)$/.test(tail)) return 'object';
   if (/^이?(?:가|은|는)$/.test(tail) || (at < 0 && /(?:가|은|는)$/.test(tail))) return 'subject';
   return null;
 }
 
 function clausesOf(src: Letter[], names: NameHit[], unsure: string[], everyoneAt: number, actions: ActionHit[]): Clause[] {
+  // 이름 글자가 옷이나 색 이름으로 읽히지 않게 가린다.
+  const plain = src.map((l) => l.ch);
+  for (const n of names) if (n.how === 'exact') plain.fill(MASK, n.at, n.at + (plain.slice(n.at, n.at + n.name.length).join('') === n.name ? n.name.length : 1));
   const out: Clause[] = [];
   let from = -1;
   actions.forEach((action, i) => {
@@ -189,7 +217,7 @@ function clausesOf(src: Letter[], names: NameHit[], unsure: string[], everyoneAt
     const allHere = everyoneAt > from && everyoneAt < action.at;
     // "앉아, 하늘아"처럼 이름이 뒤에 온 경우
     const after = last ? names.filter((n) => n.at > action.at) : [];
-    const words = src.slice(from + 1, action.at + action.part.length).map((l) => l.ch).join('');
+    const words = plain.slice(from + 1, action.at + action.part.length).join('');
     const clause: Clause = { who: null, unsure: [], action, words };
     if (action.id === 'mimic') {
       if (/선생님/.test(words)) clause.target = 'teacher';

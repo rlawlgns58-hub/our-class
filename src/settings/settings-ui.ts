@@ -12,7 +12,9 @@ import { el, icon } from './dom';
 import { saveOptions, type Options } from './options';
 import { addHeard, forgetRoster, readRoster, SAMPLE, saveRoster, squash, type AddResult, type Gender, type Roster } from './roster';
 
-const HAIR_NAMES: Record<string, string> = { short: '짧은 머리', bowl: '바가지 머리', bob: '단발', pigtails: '양갈래', ponytail: '하나로 묶음', buns: '똥머리 둘', curly: '곱슬', long: '긴 머리', spiky: '삐죽 머리', braids: '땋은 머리', sideswept: '옆으로 넘김' };
+const HAIR_NAMES: Record<string, string> = { short: '짧은 머리', bowl: '바가지 머리', bob: '단발', pigtails: '양갈래', ponytail: '하나로 묶음', buns: '똥머리 둘', curly: '곱슬', long: '긴 머리', spiky: '삐죽 머리', braids: '땋은 머리', sideswept: '옆으로 넘김',
+  sprout: '사과머리', topknot: '위로 묶음', lowbuns: '낮은 똥머리', highpony: '높이 묶음', sidepony: '옆으로 묶음', twintails: '긴 양갈래', curls: '꼬불 양갈래', wavy: '물결 머리', princess: '일자 앞머리 긴 머리', halfup: '반묶음', longbraids: '긴 땋은 머리', onebraid: '하나로 땋음', crownbraid: '왕관 땋기', bobcurl: '동글 단발', shortbang: '짧은 앞머리 단발', pixie: '귀여운 커트',
+  afro: '뽀글 머리', cloud: '구름 머리', parted: '가르마', sweep: '올림 머리', mohawk: '닭 볏 머리', dandelion: '민들레 머리', buzz: '까까머리', wolf: '층진 머리' };
 const ADDED: Record<AddResult, string> = {
   added: '발음을 더했어요.', known: '이미 잘 알아듣는 발음이에요.', 'too-short': '너무 짧게 들렸어요. 다시 해 볼까요?', 'too-long': '이름 말고 다른 말도 들렸어요. 이름만 불러 주세요.',
   command: '명령어와 똑같이 들려서 더하지 않았어요.', 'other-friend': '다른 친구 이름과 겹쳐서 더하지 않았어요.',
@@ -140,7 +142,7 @@ export class SettingsUi {
       el('hr'),
       el('div', { class: 'row' }, rosterPicker((n) => { this.picked = 0; update(n, `친구 ${n.friends.length}명을 불러왔어요.`); }, (t) => this.say(t)),
         el('button', { onclick: async () => this.say((await saveFile('friends.local.json', JSON.stringify(game.roster, null, 2))) ? '명단 파일을 저장했어요.' : '파일을 저장하지 못했어요.') }, '명단 내보내기')),
-      el('p', { class: 'dim' }, '이름, 성별, 발음은 이 브라우저에만 저장돼요. 성은 넣지 않아도 돼요. 성을 붙여 불러도 알아들어요.'),
+      el('p', { class: 'dim' }, '이름, 성별, 발음은 이 브라우저에만 저장돼요. 성은 넣지 않아도 돼요. 성을 붙여 불러도 알아들어요. 이름이 한 글자면 그 한 글자만 적어 주세요.'),
     ].filter(Boolean) as Node[];
   }
   private rename(f: Friend, update: (r: Roster, n: string) => void) {
@@ -151,7 +153,7 @@ export class SettingsUi {
       const r = this.host.game.roster;
       if (!n || n === f.name) return;
       if (r.friends.some((x) => x.name === n)) { this.say('이미 있는 이름이에요.'); return; }
-      update({ ...r, friends: r.friends.map((x) => (x === f ? { ...x, name: n, call: undefined, heardAs: [] } : x)) }, '이름을 바꿨어요.');
+      update({ ...r, friends: r.friends.map((x) => (x === f ? { ...x, name: n, call: undefined, ...(n.length === 1 && f.name.length === 2 && f.name.endsWith(n) ? { family: f.name[0] } : { family: undefined, heardAs: [] }) } : x)) }, '이름을 바꿨어요.');
     } }, input, el('button', { type: 'submit' }, '이름 바꾸기'));
   }
   private select(id: string, items: [string, string][], value: string, change: (v: string) => void) {

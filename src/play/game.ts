@@ -149,6 +149,7 @@ export class Game {
       if (this.echo) h.clauses.forEach((c) => { c.who ??= 'all'; });
       this.safe(() => perform(this, h), () => this.kids.forEach((k) => { if (!k.now && !k.queue.length) k.order([]); }));
     }
+    if (h.text.trim()) this.calledAt.kids = [];
     if (did) return h;
     if (h.leftover && this.events.heard(this.byName(h.names.map((n) => n.name)))) return h;
 
@@ -173,6 +174,7 @@ export class Game {
   /** 이름을 부르면 고개를 돌리고 대답한다. 손으로 누른 것도 같다. */
   call(k: Kid) { k.attention = 6; this.remember([k]); this.director.on([k], 8); this.sound.effect('pop'); if (this.activity?.called(k)) return; if (!this.events.called(k)) this.answer([k]); }
   private answer(kids: Kid[]) {
+    this.calledAt = { kids, at: performance.now() };
     kids.forEach((k) => { k.attention = 6; if (!k.busy) k.order([{ anim: /sit|build|read/.test(k.animName) ? 'sit' : k.animName === 'chair' ? 'chair' : 'stand', secs: 5, face: 'happy', yaw: k.animName === 'chair' ? k.yaw : 0 }]); });
     this.say(kids[0], kids[0].nature.shy > 0.7 ? '네…' : '네, 선생님!');
   }
@@ -195,6 +197,9 @@ export class Game {
     this.memory.at = performance.now();
   }
   recent(): Kid[] | null { return this.memory.kids.length && performance.now() - this.memory.at <= REMEMBER_MS ? this.memory.kids : null; }
+  private calledAt: { kids: Kid[]; at: number } = { kids: [], at: -1e9 };
+  /** 방금 이름만 부르고 아직 아무 말도 시키지 않은 친구 */
+  justCalled(): Kid[] | null { return this.calledAt.kids.length && performance.now() - this.calledAt.at <= REMEMBER_MS ? this.calledAt.kids : null; }
   /** "별이 따라 해" 직전에 부른 다른 아이 */
   recentBefore(leader: Kid): Kid[] {
     if (performance.now() - this.memory.at > REMEMBER_MS) return [];

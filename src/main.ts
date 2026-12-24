@@ -205,7 +205,7 @@ async function boot() {
   });
 
   // ── 마이크 ──
-  const hints = () => { ear.hints = [...game.roster.friends.flatMap((f) => [f.name, ...f.heardAs]), ...ACTIONS.filter((a) => !a.refuse).map((a) => a.say)]; };
+  const hints = () => { ear.hints = [...game.roster.friends.flatMap((f) => [f.name, ...(f.family ? [f.family + f.name] : []), ...f.heardAs]), ...ACTIONS.filter((a) => !a.refuse).map((a) => a.say)]; };
   const wire = () => {
     ear.ignore = () => game.speaker.busy;
     ear.onspeech = (on) => { mic.classList.toggle('talk', on); game.sound.duck(on); };
