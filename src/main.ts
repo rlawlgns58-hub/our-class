@@ -49,6 +49,7 @@ async function boot() {
       setTimeout(() => { try { mid(); } finally { setTimeout(() => curtainEl.classList.remove('shut'), 250); } }, 600);
     },
     openWardrobe(k) { wardrobe.open(k); },
+    restyle(change) { wardrobe.restyle(change); },
     saveLook(k) { keepLook(k); },
     eyes(shut) { eyelids.classList.toggle('shut', shut); },
     offer(k, ids) { offer(k, ids); },

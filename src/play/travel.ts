@@ -26,7 +26,9 @@ export class Travel {
   hear(h: Heard) {
     const { g } = this;
     if (this.climbing && h.actions.some((a) => a.id === 'faster' || a.id === 'laps')) { g.say(g.kids[0], '뛰면 안 돼요'); return; }
-    if (h.clauses.length) this.pending = h;
+    const rest = h.clauses.filter((c) => c.action.id !== 'lead');
+    if (rest.length < h.clauses.length && g.leaders.length) { g.sound.effect('pop'); g.say(g.leaders[0], '내가 앞장'); }
+    if (rest.length) this.pending = { ...h, clauses: rest };
   }
 
   go(to: PlaceId, then?: () => void, careful = false) {
@@ -52,9 +54,10 @@ export class Travel {
     const climb = (n: number): void => { g.curtain(() => { if (n < legs.length) this.climb(legs[n], careful, () => climb(n + 1)); else arrive(); }); };
     if (careful) { g.kids.forEach((k, i) => k.order([{ go: () => g.claim(k, 'door'), anim: 'coverMouth' }, { anim: 'stand', secs: 30 }], 'order', i * 0.1)); g.say(g.kids[0], '조심조심 나가요'); g.later(4, () => climb(0)); return; }
     // 한 줄로 서고, 다 서면 앞사람부터 걸어 나간다.
+    const row = g.lined();
     const ready = new Set<Kid>();
     let start = Infinity, told = false, clock = 0;
-    g.kids.forEach((k, i) => k.order([
+    row.forEach((k, i) => k.order([
       { go: () => g.claim(k, 'line', i), run: true, face: 'joy' },
       { anim: 'attention', secs: 40, face: 'happy', start: () => { ready.add(k); }, until: () => clock > start + i * 0.32 },
       { go: () => g.claim(k, 'door'), face: 'joy' },
@@ -63,7 +66,7 @@ export class Travel {
     this.wait = (dt) => {
       clock += dt;
       if (start === Infinity && (ready.size === g.kids.length || clock > 9)) { start = clock + 1.4; }
-      if (start < Infinity && !told) { told = true; g.say(g.kids[0], '줄 섰어요'); }
+      if (start < Infinity && !told) { told = true; g.say(row[0], g.leaders.length ? '내가 앞장' : '줄 섰어요'); }
       if (clock > start + 2.6) { this.wait = null; climb(0); }
     };
   }
@@ -79,15 +82,21 @@ export class Travel {
     this.climbing = true;
     g.show('stairs');
     const d = this.dir;
-    g.kids.forEach((k, i) => {
+    g.lined().forEach((k, i) => {
+      // 가는 길에 앞장설 친구가 바뀌면 옆으로 비켜 걸으며 자리를 바꾼다.
+      let at = i, last = 0;
       k.interrupt();
       k.enter(s, d * (-3.5 - i * GAP), LANE);
       const walk: Step = {
         anim: 'walk', secs: 60, face: careful ? 'calm' : 'joy',
         ride: () => {
-          const x = Math.min(9, -3.5 - i * GAP + this.t * SPEED) * d;
+          const want = g.lined().indexOf(k), dt = this.t - last;
+          last = this.t;
+          at += Math.max(-1.6 * dt, Math.min(1.6 * dt, want - at));
+          const x = Math.min(9, -3.5 - at * GAP + this.t * SPEED) * d;
+          const pass = Math.min(1, Math.abs(want - at)) * (want < at ? 0.42 : 0);
           k.hidden = Math.abs(x) > 8.7;
-          return { x, z: LANE, y: s.stepAt(x), yaw: (d * Math.PI) / 2, anim: careful ? 'coverMouth' : 'walk', animT: this.t * SPEED * 7.4 + i * 1.3 };
+          return { x, z: LANE + pass, y: s.stepAt(x), yaw: (d * Math.PI) / 2, anim: careful ? 'coverMouth' : 'walk', animT: this.t * SPEED * 7.4 + i * 1.3 };
         },
       };
       k.order([walk]);
@@ -116,9 +125,9 @@ export class Travel {
     const { g } = this;
     const e = ENTRY[to];
     g.show(to);
-    g.kids.forEach((k, i) => {
+    g.lined().forEach((k, i) => {
       k.interrupt();
-      k.enter(g.area, e.x + (i % 3) * 0.5 * e.way, e.z + (Math.floor(i / 3) % 5) * 0.5);
+      k.enter(g.area, e.x + (i % 4) * 0.58 * e.way, e.z + Math.floor(i / 4) * 0.58);
       k.yaw = e.way * 1.3;
       k.order([{ go: () => (careful ? g.claim(k, 'mat', i) : g.wander(k)), run: !careful, face: 'joy' }], careful ? 'order' : 'idle', i * 0.08);
     });

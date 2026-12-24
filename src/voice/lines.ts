@@ -261,6 +261,11 @@ export const LINES = {
   '이제 안 무서워': talk('warm', '이제 하나도 안 무서워요.'),
   '번갈아': talk('warm', '우리 번갈아 가면서 하자.'),
   '시원해': talk('joy', '아, 시원하다!'),
+  // 꾸미기와 앞장서기
+  '마음에 들어': talk('joy', '우와, 정말 마음에 들어요!', '이거 진짜 예뻐요!', '저 이거 좋아요!', '와, 저 멋있어요?'),
+  '어울려?': talk('proud', '선생님, 저 어때요?', '짠! 저 변신했어요!'),
+  '내가 앞장': talk('proud', '제가 제일 앞에 설게요!', '친구들아, 나를 따라와!'),
+  '도착했어': talk('joy', '우리 다 왔어요!'),
 } satisfies Record<string, { mood: Mood; say: string[] }>;
 
 export type Line = keyof typeof LINES;

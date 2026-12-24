@@ -75,6 +75,14 @@ export class Speaker {
     return (g === 'boy' ? man ?? woman : woman ?? man) ?? null;
   }
 
+  /** 하던 말을 부드럽게 그친다. */
+  hush() {
+    const now = this.sound.ctx?.currentTime ?? 0;
+    this.playing.forEach((p) => p.gain.gain.setTargetAtTime(0, now, 0.06));
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    this.quietUntil = Math.min(this.quietUntil, performance.now() + 300);
+  }
+
   /** 말하는 데 걸리는 시간(초)을 돌려준다. */
   say(line: Line, who: Who, teacher = '선생님'): number {
     const { text, mood } = pickLine(line, teacher === '선생님' ? undefined : /선생님/);

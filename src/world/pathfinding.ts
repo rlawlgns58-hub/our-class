@@ -48,7 +48,7 @@ export class Grid {
     }
     return best;
   }
-  private clear(a: Point, b: Point): boolean {
+  clear(a: Point, b: Point): boolean {
     const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (CELL / 2));
     for (let i = 1; i < n; i++) {
       if (!this.free(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n)) return false;

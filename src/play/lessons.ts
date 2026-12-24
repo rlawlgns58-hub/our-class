@@ -90,7 +90,9 @@ export class Follow extends Activity {
           const dt = t - last; last = t;
           const p = this.behind(1.15 + this.kids.indexOf(k) * 0.58);
           const dist = Math.hypot(p.x - k.x, p.z - k.z);
-          if (dist < 0.12) return { yaw: d.facing(k), anim: 'stand', animT: k.clock };
+          // 앞 친구에게 바짝 닿으면 선다. 선생님이 벽을 등지고 서면 줄이 모이기 때문이다.
+          const near = this.kids.slice(0, this.kids.indexOf(k)).some((o) => o.distance(k) < 0.6 && (o.x - k.x) * (p.x - k.x) + (o.z - k.z) * (p.z - k.z) > 0);
+          if (dist < 0.12 || near) { k.legs = k.clock; return { yaw: d.facing(k), anim: 'stand', animT: k.clock }; }
           return me.move(p.x - k.x, p.z - k.z, Math.min(2.9, 0.7 + dist * 1.6), dt);
         },
       }]);
@@ -113,5 +115,74 @@ export class Follow extends Activity {
   protected tick() {
     const d = this.g.director, p = this.trail.at(-1)!;
     if (Math.hypot(d.x - p.x, d.z - p.z) > 0.15) { this.trail.push({ x: d.x, z: d.z }); if (this.trail.length > 160) this.trail.shift(); }
+  }
+}
+
+/** 앞장선 친구를 따라 한 줄로 걷는다. 뒤 친구들은 앞사람이 지나간 길을 그대로 밟는다. */
+export class Parade extends Activity {
+  readonly id = 'parade';
+  private trail: { x: number; z: number }[] = [];
+  private ready = new Set<Kid>();
+  private path: [number, number][] = [];
+  private going = false;
+  private gone = 0;
+  private corner = 0;
+  constructor(g: Game, kids: Kid[]) {
+    super(g, kids);
+    const seats = kids.map((_, i) => g.area.spots.at('line', i));
+    this.trail = seats.map(({ x, z }) => ({ x, z })).reverse();
+    kids.forEach((k, i) => {
+      const me = new Legs(k);
+      let last = 0;
+      k.order([
+        { go: () => g.claim(k, 'line', i), run: true, face: 'joy' },
+        {
+          anim: 'attention', secs: 1e6, face: 'joy', start: () => { this.ready.add(k); },
+          ride: (t) => {
+            const dt = t - last; last = t;
+            if (!this.going) return {};
+            if (k === this.kids[0]) return this.guide(k, me, dt);
+            const p = this.behind(this.kids.indexOf(k) * 0.6);
+            const dist = Math.hypot(p.x - k.x, p.z - k.z);
+            return me.move(p.x - k.x, p.z - k.z, dist < 0.06 ? 0 : Math.min(2.4, dist * 2.4), dt);
+          },
+        },
+      ], 'order', i * 0.05);
+    });
+  }
+  /** 앞장선 친구는 방 둘레를 돈다. */
+  private guide(k: Kid, me: Legs, dt: number) {
+    while (this.path.length && Math.hypot(this.path[0][0] - k.x, this.path[0][1] - k.z) < 0.18) this.path.shift();
+    if (!this.path.length) {
+      // 꼬리와 엇갈리지 않게 방을 크게 빙 돈다.
+      const ring: [number, number][] = this.g.place === 'cafe' ? [[-5, 3.4], [0, 3.4], [5, 3.4], [5, 0.2], [5, -3.1], [0, -3.2], [-5, -3.1], [-5, 0.2]] : [[-4.3, 3], [0, 3.4], [4.3, 3], [4.3, 0.6], [4, -1.2], [0, -1.2], [-4.3, -1.2], [-4.6, 0.8]];
+      const goal = ring[this.corner++ % ring.length];
+      this.path = k.area.grid.path([k.x, k.z], goal) as [number, number][];
+    }
+    const [x, z] = this.path[0] ?? [k.x, k.z];
+    const r = me.move(x - k.x, z - k.z, 1.05, dt);
+    const end = this.trail.at(-1)!;
+    if (r.x !== undefined && r.z !== undefined && Math.hypot(r.x - end.x, r.z - end.z) > 0.1) { this.trail.push({ x: r.x, z: r.z }); if (this.trail.length > 400) this.trail.shift(); }
+    return r;
+  }
+  private behind(d: number) {
+    let left = d, a = this.trail.at(-1)!;
+    for (let i = this.trail.length - 2; i >= 0; i--) {
+      const b = this.trail[i], l = Math.hypot(a.x - b.x, a.z - b.z);
+      if (l >= left) return { x: a.x + ((b.x - a.x) * left) / l, z: a.z + ((b.z - a.z) * left) / l };
+      left -= l; a = b;
+    }
+    return a;
+  }
+  protected tick(dt: number) {
+    if (!this.going) { if (this.ready.size >= this.kids.length || this.t > 9) { this.going = true; this.g.sound.effect('chime'); } return; }
+    if ((this.gone += dt) < 34) return;
+    const front = this.kids[0];
+    this.g.say(front, '도착했어');
+    const all = this.kids;
+    this.kids = [];
+    this.over = true;
+    if (this.g.activity === this) this.g.activity = null;
+    all.forEach((k) => k.order([{ anim: k === front ? 'cheer' : 'clap', secs: 2.4, face: 'joy', yaw: 0 }]));
   }
 }

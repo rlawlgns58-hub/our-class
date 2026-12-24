@@ -2,9 +2,11 @@
 import * as THREE from 'three';
 import { Mason, painting, shape, toyMaterial } from '../world/mason';
 import { FLIP, HEAD as POSE_HEAD, JOINTS, pose, SIZE, type Joint, type Pose } from './animations';
+import { backTag } from './accessories';
+import { drawFace, FACE_PX, PLAIN_FACE, SHAPES, type Face, type Features } from './faces';
 import { dress, HEAD_R, HEAD_Y, outfit, type Look, type Parts, type SkirtSpec } from './wardrobe';
 
-export type Face = 'calm' | 'happy' | 'joy' | 'sad' | 'cry' | 'surprised' | 'puzzled' | 'sleepy' | 'asleep' | 'effort' | 'proud' | 'shy';
+export type { Face } from './faces';
 
 const REST: Record<Joint, { parent: Joint | 'hips'; at: [number, number, number] }> = {
   spine: { parent: 'hips', at: [0, 0.03, 0] },
@@ -30,6 +32,8 @@ class Skirt {
     const idx: number[] = [];
     const main = new THREE.Color(spec.color);
     const trim = new THREE.Color(spec.trim ?? spec.color);
+    const pleat = spec.pleat ? new THREE.Color(spec.pleat) : null;
+    const rows = (spec.rows ?? []).map((r) => new THREE.Color(r));
     for (let d = 0; d <= DOWN; d++) {
       for (let i = 0; i <= AROUND; i++) {
         const k = d / DOWN;
@@ -37,7 +41,7 @@ class Skirt {
         const wave = 1 + Math.cos(a * 8) * 0.035 * k;
         const r = (0.152 + spec.flare * Math.pow(k, 0.8)) * wave;
         pos.push(Math.sin(a) * r, 0.045 - k * (spec.len + 0.045), Math.cos(a) * r * 0.95);
-        const c = d === DOWN ? trim : main;
+        const c = spec.rows ? rows[d] : d === DOWN ? trim : pleat && i % 4 < 2 ? pleat : main;
         col.push(c.r, c.g, c.b);
         if (d < DOWN && i < AROUND) {
           const p = d * (AROUND + 1) + i;
@@ -83,10 +87,7 @@ class Skirt {
   }
 }
 
-const FACE_PX = 256;
 const TAG_COLORS = ['#e8564a', '#2f86d1', '#e79a12', '#3f9d57', '#8a5fd0', '#e0608f'];
-/** 단추나 장식이 튀어나온 옷은 이름표를 조금 더 앞에 단다. */
-const TAG_OUT: Record<string, number> = { space: 0.028, winter: 0.052, hanbok: 0.014, doctor: 0.018 };
 
 function drawTag(c: CanvasRenderingContext2D, name: string, color: string) {
   const { width: w, height: h } = c.canvas;
@@ -183,11 +184,15 @@ export class Body {
     const fat = o.top.puffy ? 1.1 : 1;
     front.scale.set(fat, 1, fat);
     back.scale.copy(front.scale);
-    front.position.z = TAG_OUT[o.id] ?? 0.012;
-    back.position.z = look.bag ? -0.135 : o.id === 'space' ? -0.125 : -0.006;
+    front.position.z = o.top.tag ?? 0.012;
+    back.position.z = Math.min(look.bag ? backTag(look.acc.back ?? 'bag') : 0, { space: -0.125, hero: -0.08, ladybug: -0.075, bee: -0.03 }[o.id] ?? -0.006);
   }
 
+  private features: Features = PLAIN_FACE;
   wear(look: Look) {
+    this.features = look.face;
+    this.drawn = '';
+    const size = SHAPES[look.face.shape] ?? SHAPES.round;
     for (const m of this.meshes) { m.removeFromParent(); m.geometry.dispose(); }
     this.meshes = [];
     const parts = { hips: new Mason() } as Parts;
@@ -196,9 +201,12 @@ export class Body {
     for (const j of ['hips', ...JOINTS] as const) {
       if (parts[j].empty) continue;
       const m = parts[j].mesh(toyMaterial);
+      if (j === 'head') m.scale.set(...size);
       this.joints[j].add(m);
       this.meshes.push(m);
     }
+    this.faceMesh.scale.set(1.04 * size[0], 0.96 * size[1], size[2]);
+    this.faceMesh.position.y = HEAD_Y * size[1];
     this.fitTags(look);
     this.skirt = skirt ? new Skirt(skirt) : null;
     if (this.skirt) { this.joints.hips.add(this.skirt.mesh); this.meshes.push(this.skirt.mesh); }
@@ -222,7 +230,7 @@ export class Body {
     const key = `${f}${blink}${open}`;
     if (key === this.drawn) return;
     this.drawn = key;
-    drawFace(this.canvas.getContext('2d')!, f, blink, open / 3, this.seed);
+    drawFace(this.canvas.getContext('2d')!, f, blink, open / 3, this.seed, this.features);
     this.tex.needsUpdate = true;
   }
 
@@ -232,68 +240,6 @@ export class Body {
     this.label('');
     this.root.removeFromParent();
   }
-}
-
-export function drawFace(c: CanvasRenderingContext2D, f: Face, blink: boolean, talk: number, seed: number) {
-  const W = FACE_PX;
-  c.clearRect(0, 0, W, W);
-  c.lineCap = c.lineJoin = 'round';
-  const ink = '#33241f';
-  const ex = 40 + (seed % 3);
-  const ey = 124;
-  const big = 1 + ((seed * 7) % 5) * 0.03;
-  const cheeks = f === 'sad' || f === 'cry' ? 0.35 : f === 'shy' ? 0.85 : 0.55;
-  for (const s of [-1, 1]) {
-    const g = c.createRadialGradient(128 + s * 66, 156, 2, 128 + s * 66, 156, 23);
-    g.addColorStop(0, `rgba(255,112,112,${cheeks})`);
-    g.addColorStop(1, 'rgba(255,112,112,0)');
-    c.fillStyle = g;
-    c.fillRect(0, 100, W, 110);
-  }
-  const arc = (x: number, y: number, r: number, up: boolean, w: number) => {
-    c.lineWidth = w; c.strokeStyle = ink; c.beginPath();
-    if (up) c.arc(x, y + r * 0.6, r, Math.PI * 1.15, Math.PI * 1.85);
-    else c.arc(x, y - r * 0.6, r, Math.PI * 0.15, Math.PI * 0.85);
-    c.stroke();
-  };
-  for (const s of [-1, 1]) {
-    const x = 128 + s * ex;
-    if (f === 'joy' || f === 'proud') arc(x, ey, 16, true, 7);
-    else if (blink || f === 'asleep') arc(x, ey, 15, false, 6);
-    else if (f === 'effort') { c.lineWidth = 7; c.strokeStyle = ink; c.beginPath(); c.moveTo(x + s * 13, ey - 10); c.lineTo(x - s * 8, ey); c.lineTo(x + s * 13, ey + 10); c.stroke(); }
-    else {
-      const rx = 13.5 * big * (f === 'surprised' ? 1.12 : 1);
-      const ry = (f === 'sleepy' ? 8 : f === 'surprised' ? 22 : 19) * big;
-      c.fillStyle = ink; c.beginPath(); c.ellipse(x, ey, rx, ry, 0, 0, 7); c.fill();
-      const g = c.createLinearGradient(0, ey, 0, ey + ry);
-      g.addColorStop(0, 'rgba(140,86,58,0)'); g.addColorStop(1, 'rgba(160,100,66,.9)');
-      c.fillStyle = g; c.beginPath(); c.ellipse(x, ey + ry * 0.35, rx * 0.72, ry * 0.52, 0, 0, 7); c.fill();
-      c.fillStyle = '#fff'; c.beginPath(); c.arc(x + 4.5, ey - ry * 0.4, 5.2 * big, 0, 7); c.fill();
-      c.beginPath(); c.arc(x - 4.5, ey + ry * 0.35, 2.4, 0, 7); c.fill();
-    }
-    // 눈썹
-    const tilt = f === 'sad' || f === 'cry' || f === 'shy' ? -7 : f === 'effort' ? 6 : f === 'puzzled' ? s * 5 : 0;
-    const lift = f === 'surprised' ? -9 : f === 'puzzled' && s > 0 ? -7 : 0;
-    c.lineWidth = 5; c.strokeStyle = 'rgba(70,46,36,.8)'; c.beginPath();
-    c.moveTo(x - s * 11, ey - 33 + lift + tilt); c.quadraticCurveTo(x, ey - 38 + lift, x + s * 11, ey - 32 + lift - tilt); c.stroke();
-    if (f === 'cry') {
-      c.fillStyle = '#7cc9f5'; c.beginPath(); c.ellipse(x + s * 7, ey + 33, 6, 11, 0, 0, 7); c.fill();
-      c.fillStyle = '#fff'; c.beginPath(); c.arc(x + s * 5, ey + 30, 2, 0, 7); c.fill();
-    }
-  }
-  const mx = 128, my = 174;
-  const mouth = (w: number, h: number) => {
-    c.fillStyle = '#9c2f35'; c.beginPath(); c.moveTo(mx - w, my - 4); c.quadraticCurveTo(mx, my + 2, mx + w, my - 4); c.quadraticCurveTo(mx + w * 0.7, my + h, mx, my + h); c.quadraticCurveTo(mx - w * 0.7, my + h, mx - w, my - 4); c.fill();
-    c.save(); c.clip(); c.fillStyle = '#ff8f8f'; c.beginPath(); c.ellipse(mx, my + h, w * 0.6, h * 0.42, 0, 0, 7); c.fill(); c.restore();
-  };
-  if (talk > 0) mouth(12, 6 + talk * 16);
-  else if (f === 'joy' || f === 'proud') mouth(21, 22);
-  else if (f === 'surprised') { c.fillStyle = '#9c2f35'; c.beginPath(); c.ellipse(mx, my + 4, 8, 11, 0, 0, 7); c.fill(); }
-  else if (f === 'sad' || f === 'cry') arc(mx, my + 6, 13, true, 5.5);
-  else if (f === 'effort') { c.lineWidth = 5.5; c.strokeStyle = ink; c.beginPath(); c.moveTo(mx - 12, my + 3); c.quadraticCurveTo(mx - 6, my - 4, mx, my + 3); c.quadraticCurveTo(mx + 6, my + 9, mx + 12, my + 2); c.stroke(); }
-  else if (f === 'puzzled') { c.lineWidth = 5.5; c.strokeStyle = ink; c.beginPath(); c.ellipse(mx + 4, my + 2, 6, 5, 0, 0, 7); c.stroke(); }
-  else if (f === 'asleep' || f === 'sleepy') { c.fillStyle = '#9c2f35'; c.beginPath(); c.ellipse(mx, my, 6, 4.5, 0, 0, 7); c.fill(); }
-  else arc(mx, my, f === 'happy' ? 18 : 13, false, 5.5);
 }
 
 export const blend = (cur: Pose, target: Pose, k: number) => {

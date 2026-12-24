@@ -55,6 +55,28 @@ const P: Record<string, string> = {
   extra: '<circle cx="14" cy="25" r="8"/><circle cx="34" cy="25" r="8"/><path d="M22 24c1-2 3-2 4 0M4 20l2 2M44 20l-2 2"/>',
   paint: '<path d="M9 20h26v19a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3zM9 20a13 13 0 0 1 26 0"/><path d="M35 23c5 0 7 4 7 9" /><path d="M9 26h26" />',
 };
+// 꾸미기 화면
+Object.assign(P, {
+  face: '<circle cx="24" cy="24" r="18"/><circle cx="17" cy="21" r="2.6" fill="currentColor" stroke="none"/><circle cx="31" cy="21" r="2.6" fill="currentColor" stroke="none"/><path d="M16 29c4 6 12 6 16 0"/>',
+  model: '<circle cx="24" cy="24" r="18"/><circle cx="17" cy="21" r="2.6" fill="currentColor" stroke="none"/><circle cx="31" cy="21" r="2.6" fill="currentColor" stroke="none"/><path d="M16 29c4 6 12 6 16 0"/>',
+  eyes: '<path d="M4 24c10-15 30-15 40 0-10 15-30 15-40 0z"/><circle cx="24" cy="24" r="7" fill="currentColor"/>',
+  eyeColor: '<circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="8" fill="currentColor"/>',
+  brows: '<path d="M5 17c4-6 10-7 15-4M43 17c-4-6-10-7-15-4" stroke-width="6"/><circle cx="14" cy="30" r="3.500" fill="currentColor"/><circle cx="34" cy="30" r="3.500" fill="currentColor"/>',
+  mouth: '<path d="M7 18c10 4 24 4 34 0-2 14-9 20-17 20S9 32 7 18z" fill="currentColor"/>',
+  cheeks: '<circle cx="24" cy="24" r="18"/><path d="M14 27l1.600 3.400 3.700.4-2.800 2.500.8 3.700-3.300-1.900-3.300 1.900.8-3.700-2.800-2.500 3.700-.4z" fill="currentColor" stroke="none"/><circle cx="34" cy="29" r="4" fill="currentColor" stroke="none"/>',
+  shape: '<ellipse cx="24" cy="24" rx="13" ry="18"/><ellipse cx="24" cy="24" rx="20" ry="14" stroke-dasharray="4 6"/>',
+  skin: '<path d="M14 26V13c0-3 5-3 5 0v9V9c0-3 5-3 5 0v13V11c0-3 5-3 5 0v13V16c0-3 5-3 5 0v15c0 7-4 11-10 11-7 0-9-4-14-13-2-4 2-6 4-3z" fill="currentColor"/>',
+  style: '<path d="M10 26a14 14 0 0 1 28 0c0 3-1 6-2 8 1-8-3-11-6-13-5 5-12 6-17 6 0 3 0 5 1 8-3-2-4-6-4-9z" fill="currentColor"/>',
+  dye: '<path d="M24 6c8 10 12 15 12 22a12 12 0 0 1-24 0c0-7 4-12 12-22z" fill="currentColor"/>',
+  glasses: '<circle cx="14" cy="25" r="8"/><circle cx="34" cy="25" r="8"/><path d="M22 24c1-2 3-2 4 0M4 20l2 2M44 20l-2 2"/>',
+  pin: '<path d="M24 24C12 12 4 14 5 24s8 12 19 0zM24 24c12-12 20-10 19 0s-8 12-19 0z" fill="currentColor"/>',
+  ear: '<path d="M16 22c-2-10 5-16 12-15 8 1 11 9 7 16-3 5-5 6-6 11-1 6-9 6-10 0"/><circle cx="17" cy="38" r="4.500" fill="currentColor"/>',
+  neck: '<path d="M8 8c0 20 8 26 16 26S40 28 40 8"/><circle cx="24" cy="38" r="5.500" fill="currentColor"/>',
+  back: '<path d="M23 25C20 11 11 6 3 9c0 8 4 10 7 11-2 5 1 8 5 8-1 5 4 9 8 5zM25 25C28 11 37 6 45 9c0 8-4 10-7 11 2 5-1 8-5 8 1 5-4 9-8 5z" fill="currentColor"/>',
+  hand: '<path d="M8 42L28 22"/><path d="M33 5l3 8 8 2-6 6 1 8-7-4-7 4 1-8-6-6 8-2z" fill="currentColor"/>',
+  extra: '<path d="M24 24C12 12 4 14 5 24s8 12 19 0zM24 24c12-12 20-10 19 0s-8 12-19 0z" fill="currentColor"/>',
+  dice: '<rect x="7" y="7" width="34" height="34" rx="9"/><circle cx="16" cy="16" r="3" fill="currentColor"/><circle cx="32" cy="16" r="3" fill="currentColor"/><circle cx="24" cy="24" r="3" fill="currentColor"/><circle cx="16" cy="32" r="3" fill="currentColor"/><circle cx="32" cy="32" r="3" fill="currentColor"/>',
+});
 // 대답할 때 쓰는 그림
 Object.assign(P, {
   stick: '<path d="M24 5v38M5 24h38M17 12l7-7 7 7M17 36l7 7 7-7M12 17l-7 7 7 7M36 17l7 7-7 7"/>',

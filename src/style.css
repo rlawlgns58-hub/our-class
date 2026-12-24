@@ -126,14 +126,15 @@ label.row{justify-content:space-between}
 
 .wardrobe{position:fixed;z-index:10;right:0;top:0;bottom:0;width:min(47vw,600px);background:#ffe3ec;border-radius:32px 0 0 32px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:-8px 0 30px rgba(120,50,70,.2)}
 .wardrobe button{flex:none;border-radius:18px;background:#fff}
-.tabs{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.tabs{display:grid;grid-template-columns:repeat(9,1fr);gap:6px}
 .tabs button{aspect-ratio:1;max-height:62px;width:100%;padding:16%;color:#b45b7a}
 .tabs .on{background:#e8608c;color:#fff}
-.slots{display:flex;gap:8px}.slots button{width:54px;height:54px;padding:11px;color:#b45b7a}.slots .on{background:#e8608c;color:#fff}
+.slots{display:flex;gap:7px;padding:8px;background:#ffd0de;border-radius:18px}.slots button{flex:1 1 0;min-width:0;max-width:64px;height:50px;padding:10px 4px;color:#b45b7a}.slots .on{background:#e8608c;color:#fff}
 .tiles{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));grid-auto-rows:max-content;gap:10px;align-content:start;padding:4px}
 .tile{aspect-ratio:1;padding:6px;display:grid;place-items:center}
 .tile svg{width:55%;height:55%;color:#b45b7a}
 .tile img,.friends img,.acts img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.wardrobe img.wait{opacity:0}.acts .dice{color:#8f6fe0}
 .tile.on{box-shadow:0 0 0 5px #e8608c}
 .blob{width:62%;height:62%;border-radius:50%}
 .pot{width:66%;height:62%;border-radius:10% 10% 24% 24%;background:linear-gradient(var(--c) 0 58%,#d7dde3 58%);border:3px solid #c3ccd4;box-shadow:inset 0 6px 0 rgba(255,255,255,.35)}
@@ -143,5 +144,5 @@ label.row{justify-content:space-between}
 .acts{display:flex;gap:10px}.acts button{height:64px;flex:1;padding:8px;display:grid;place-items:center}.acts img{height:52px}.acts svg{width:40px;height:40px}.acts button:disabled{opacity:.35}
 .acts .go{background:#58b06a;color:#fff}
 body.dressing .hud,body.dressing .eyelids,body.dressing .typing{display:none}
-@media(max-aspect-ratio:11/10){.wardrobe{width:auto;left:0;top:44%;border-radius:28px 28px 0 0;padding:12px;gap:8px}.tiles{grid-template-columns:repeat(auto-fill,minmax(76px,1fr))}}
+@media(max-aspect-ratio:11/10){.wardrobe{width:auto;left:0;top:44%;border-radius:28px 28px 0 0;padding:12px;gap:8px}.tiles{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}}
 @media(prefers-reduced-motion:reduce){.splash button,.hud .mic.on::after,.pics button{animation:none}}

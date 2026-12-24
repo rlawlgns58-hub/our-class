@@ -1,6 +1,7 @@
 // 알아들은 말을 아이들의 행동으로 바꾼다.
 import type { Kid, Step } from '../kids/kid';
-import { outfit, outfitFor, paintFor, type Look, type Slot } from '../kids/wardrobe';
+import { FACES } from '../kids/faces';
+import { outfit, outfitFor, paintFor, HAIR_IDS, type Look, type Slot } from '../kids/wardrobe';
 import { slideSteps, swingSteps } from '../kids/brain';
 import type { Clause, Heard } from '../voice/parser';
 import type { Line } from '../voice/lines';
@@ -8,7 +9,7 @@ import type { PropId } from '../world/props';
 import type { SpotKind } from '../world/spots';
 import { PLAIN, WHERE } from './actions';
 import type { Activity } from './activity';
-import { Follow, Photo, RollCall, Story } from './lessons';
+import { Follow, Parade, Photo, RollCall, Story } from './lessons';
 import { Lunch } from './lunch';
 import { BallPairs, Course, HideSeek, laps, Parachute, PeClass, RedLight, Shooting, Tag, TugWar } from './sports';
 import { DANCE_ACTIONS } from './dance';
@@ -30,10 +31,19 @@ const SEATED: Record<string, string> = { shh: 'sitShh', rps: 'sitRps', kokoko: '
 const CHANT = new Set(['rps', 'kokoko', 'hush', 'bunny', 'lion', 'duckling', 'elephant', 'penguin', 'fighting', 'belly-bow']);
 const SILENT = new Set(['found', 'give-up', 'chew', 'more', 'tray', 'lights-off', 'lights-on', 'freeze', 'unfreeze', 'faster', 'slower', 'music-off', 'yes']);
 
+/** 다 같이 옮겨 가는 말 */
+const MOVES_ON = new Set(['go-out', 'go-in', 'go-gym', 'go-cafe', 'lunch', 'go-home', 'fire', 'line-up', 'line-two', 'follow']);
+
 /** 아이가 꾸며 둔 모습을 바꾸는 말. 이름을 부른 친구에게만 한다. */
 export const LOOKS = new Set(['costume', 'change-clothes', 'recolor', 'hat-on', 'hat-off', 'glasses-on', 'glasses-off', 'new-face', 'new-hair']);
 
 export function perform(g: Game, h: Heard) {
+  // 누가 앞장설지는 줄을 서기 전에 정한다. "강당 가자, 하늘이가 제일 앞에서 가"처럼 뒤에 말해도 된다.
+  for (const c of h.clauses) {
+    if (c.action.id !== 'lead' || c.action.negated) continue;
+    const front = Array.isArray(c.who) ? g.byName(c.who) : c.who ? [] : g.recent() ?? [];
+    if (front.length) g.leaders = front;
+  }
   if (g.travel.on) { g.travel.hear(h); return; }
   const touched = new Set<Kid>();
   let replied = false;
@@ -135,12 +145,12 @@ export function perform(g: Game, h: Heard) {
       if (id === 'stage' && !everyone) g.kids.filter((k) => !kids.includes(k) && !k.busy).forEach((k, i) => k.order([{ go: () => g.claim(k, 'mat', i + 6), run: true }, { anim: 'sitClap', secs: 14, face: 'joy' }]));
       continue;
     }
-    SPECIAL[id]?.({ g, kids, everyone, c, give, reply });
+    SPECIAL[id]?.({ g, kids, everyone, c: { ...c, moving: h.clauses.some((x) => !x.action.negated && MOVES_ON.has(x.action.id)) }, give, reply });
   }
 }
 
 interface Ctx {
-  g: Game; kids: Kid[]; everyone: boolean; c: Clause;
+  g: Game; kids: Kid[]; everyone: boolean; c: Clause & { /** 같은 말 안에 다른 곳으로 가자는 말도 있다 */ moving?: boolean };
   give: (kids: Kid[], make: (k: Kid, i: number) => Step[], id?: string) => void;
   reply: (kids: Kid[], line?: Line) => void;
 }
@@ -271,11 +281,11 @@ const SPECIAL: Record<string, (x: Ctx) => void> = {
     reply(kids);
   },
   'line-up': ({ g, kids, everyone, give, reply }) => {
-    give(kids, (k, i) => [{ go: () => g.claim(k, 'line', everyone ? i : undefined) }, { anim: 'attention', secs: 40, face: 'happy', say: i === kids.length - 1 ? '줄 섰어요' : undefined }], 'line-up');
+    give(everyone ? g.lined() : kids, (k, i) => [{ go: () => g.claim(k, 'line', everyone ? i : undefined) }, { anim: 'attention', secs: 40, face: 'happy', say: i === kids.length - 1 ? '줄 섰어요' : undefined }], 'line-up');
     reply(kids);
   },
-  'line-two': ({ g, kids, give, reply }) => {
-    give(kids, (k, i) => [{ go: () => { const p = k.area.spots.at('line', i >> 1); return { ...p, z: p.z + (i % 2 ? 0.62 : 0) }; } }, { anim: 'attention', secs: 40, face: 'happy', say: i === kids.length - 1 ? '줄 섰어요' : undefined }]);
+  'line-two': ({ g, kids, everyone, give, reply }) => {
+    give(everyone ? g.lined() : kids, (k, i) => [{ go: () => { const p = k.area.spots.at('line', i >> 1); return { ...p, z: p.z + (i % 2 ? 0.62 : 0) }; } }, { anim: 'attention', secs: 40, face: 'happy', say: i === kids.length - 1 ? '줄 섰어요' : undefined }]);
     reply(kids);
   },
   'bag-on': (x) => bag(x, true),
@@ -346,6 +356,14 @@ const SPECIAL: Record<string, (x: Ctx) => void> = {
   },
   walk: ({ kids, give, reply }) => { give(kids.filter((k) => k.now?.run), () => [{ anim: 'attention', secs: 1.5, face: 'happy', yaw: 0 }]); reply(kids, '네, 걸을게요'); },
   'no-fight': ({ kids, reply }) => reply(kids, '네, 사이좋게 놀게요'),
+  lead: ({ g, c, kids, reply }) => {
+    if (c.unsure.length || !g.leaders.length) { g.puzzled(kids[0]); return; }
+    reply([g.leaders[0]], '내가 앞장');
+    g.remember(g.leaders);
+    if (!c.moving) { g.settle(); g.begin(() => new Parade(g, g.lined())); g.director.wide(); }
+  },
+  'new-face': (x) => wear(x),
+  'new-hair': (x) => wear(x),
   costume: (x) => wear(x),
   'change-clothes': (x) => wear(x),
   recolor: (x) => wear(x),
@@ -405,7 +423,7 @@ function start({ g, kids }: Ctx, make: (g: Game, kids: Kid[]) => Activity, all =
   g.begin(() => make(g, list));
 }
 function bag({ g, kids, give, reply }: Ctx, on: boolean) {
-  give(kids, (k) => [{ go: () => g.claim(k, 'locker') }, { anim: 'putOn', secs: 1.6, end: () => k.wear({ ...k.look, bag: on }) }, { anim: 'cheer', secs: 1.2, face: 'joy', yaw: 0 }]);
+  give(kids, (k) => [{ go: () => g.claim(k, 'locker') }, { anim: 'putOn', secs: 1.6, end: () => { if (/bag/.test(k.look.acc.back ?? 'bag')) k.wear({ ...k.look, bag: on }); } }, { anim: 'cheer', secs: 1.2, face: 'joy', yaw: 0 }]);
   reply(kids);
 }
 
@@ -457,31 +475,35 @@ function praise(g: Game, id: string, kids: Kid[], everyone: boolean, reply: Ctx[
   reply(kids, PRAISE[id]);
 }
 
+/** 들은 말대로 바꾼 새 모습 */
+export function restyle(g: Game, l: Look, id: string, words: string, i = 0): Look {
+  const n: Look = { ...l, colors: { ...l.colors }, face: { ...l.face }, acc: { ...l.acc } };
+  const suit = outfitFor(words), paint = paintFor(words);
+  const other = <T>(list: readonly T[], now: T) => { const rest = list.filter((x) => x !== now); return rest[Math.floor(Math.random() * rest.length)]; };
+  if (id === 'hat-off') n.hat = 'none';
+  else if (id === 'glasses-on') n.glasses = true;
+  else if (id === 'glasses-off') n.glasses = false;
+  else if (id === 'bag-on') n.bag = true;
+  else if (id === 'bag-off') n.bag = false;
+  else if (id === 'new-face') n.face = { ...other(FACES.filter((f) => f.eyes !== l.face.eyes), l.face) };
+  else if (id === 'new-hair') n.hair = other(HAIR_IDS, l.hair);
+  else if (id === 'hat-on') { n.hat = suit && outfit(suit).hat ? suit : n.hat !== 'none' ? n.hat : outfit(n.top).hat ? n.top : 'uniform'; if (paint) n.colors.hat = paint; }
+  else if (id === 'recolor' && paint) {
+    if (/머리/.test(words)) { n.hairColor = paint; return n; }
+    const slot: Slot = /모자/.test(words) ? 'hat' : /바지|치마/.test(words) ? 'bottom' : /신발/.test(words) ? 'shoes' : 'top';
+    if (slot === 'hat' && n.hat === 'none') n.hat = 'uniform';
+    n.colors[slot] = paint;
+  } else {
+    const next = suit ?? g.surprise(l.top, i);
+    n.top = n.bottom = n.shoes = next;
+    n.hat = outfit(next).hat ? next : 'none';
+    n.colors = paint ? { top: paint } : {};
+  }
+  return n;
+}
 /** 말로 갈아입기. 한 바퀴 도는 동안 바로 새 옷이 된다. */
 function wear({ g, kids, c, give, reply }: Ctx) {
-  const words = c.words;
-  const suit = outfitFor(words);
-  const paint = paintFor(words);
-  const change = (l: Look, i: number): Look => {
-    const n: Look = { ...l, colors: { ...l.colors } };
-    const id = c.action.id;
-    if (id === 'hat-off') n.hat = 'none';
-    else if (id === 'glasses-on') n.glasses = true;
-    else if (id === 'glasses-off') n.glasses = false;
-    else if (id === 'hat-on') { n.hat = suit ?? (n.hat !== 'none' ? n.hat : outfit(n.top).hat ? n.top : 'uniform'); if (paint) n.colors.hat = paint; }
-    else if (id === 'recolor' && paint) {
-      const slot: Slot = /모자/.test(words) ? 'hat' : /바지|치마/.test(words) ? 'bottom' : /신발/.test(words) ? 'shoes' : 'top';
-      if (slot === 'hat' && n.hat === 'none') n.hat = 'uniform';
-      n.colors[slot] = paint;
-    } else {
-      const next = suit ?? g.surprise(l.top, i);
-      n.top = n.bottom = n.shoes = next;
-      n.hat = outfit(next).hat ? next : 'none';
-      n.colors = paint ? { top: paint } : {};
-    }
-    return n;
-  };
-  give(kids, (k, i) => g.changeSteps(k, () => change(k.look, i), i === 0));
+  give(kids, (k, i) => g.changeSteps(k, () => restyle(g, k.look, c.action.id, c.words, i), i === 0));
   reply(kids);
 }
 

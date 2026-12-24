@@ -4,6 +4,17 @@ import { parse } from '../src/voice/parser';
 
 const friends = ['하늘', '바다', '별이', '솔이'].map((name) => ({ name, heardAs: [] }));
 const TABLE = `
+하늘이가 제일 앞에서 가 = 하늘:lead
+바다가 맨 앞에 서 = 바다:lead
+별이가 앞장서 = 별이:lead
+솔이 제일 앞에서 걸어가 = 솔이:lead
+별이 맨 앞으로 나와 = 별이:come-front
+선생님 따라가자 = :follow
+하늘이 얼굴 바꿔 = 하늘:new-face
+바다 머리 모양 바꿔 = 바다:new-hair
+별이 경찰 옷 입어 = 별이:costume
+솔이 공룡 옷 입어 = 솔이:costume
+하늘이 해적 옷으로 갈아입어 = 하늘:costume
 하늘아 앉아요 = 하늘:sit
 바다야 앉으세요 = 바다:sit
 별이야 앉자 = 별이:sit

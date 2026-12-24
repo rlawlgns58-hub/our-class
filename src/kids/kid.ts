@@ -44,6 +44,8 @@ export interface KidWorld {
   facing(k: Kid): number;
   speak(k: Kid, line: Line): void;
   step(k: Kid): void;
+  /** 가려는 곳에 다른 친구가 있으면 그 옆의 빈 곳 */
+  room(k: Kid, p: Place): Place;
 }
 
 const ON_FEET = /^(?:stand|hand(?:Up|Down|Head)|model|cheer|clap|wave|bow|attention|think|shy|stretch|talk|count|sing|hug|sorry|shh|drink|point|sneeze|putOn|tada)$/;
@@ -86,6 +88,10 @@ export class Kid {
   mood: Face = 'calm';
   private path: Point[] | null = null;
   private stuck = 0;
+  /** 꽉 막혀서 잠깐 사이로 빠져나가는 시간 */
+  squeeze = 0;
+  /** Legs로 걷는 중(놀이)이면 이 시각이 지금이다 */
+  legs = -1;
   private walkT = 0;
   private pose: Pose = ANIMS.stand(0, { seed: 0, beat: 0 }).slice() as Pose;
   readonly history: { t: number; pose: Pose }[] = [];
@@ -139,6 +145,18 @@ export class Kid {
   }
   get busy() { return this.doing !== 'idle'; }
   get walking() { return !!this.path; }
+  /** 걸어가는 곳. 서 있으면 null */
+  get goal(): Place | null { return this.path ? this.target : null; }
+  /** 곧 자리를 뜬다 */
+  get leaving() { return !this.path && !!this.queue[0]?.go && (this.delay > 0 || !this.now); }
+  /** 겹쳤을 때 비켜날 수 있는 정도. 0이면 움직이지 않는다. */
+  get give(): number {
+    if (this.hidden || this.y > 0.08 || this.squeeze > 0) return 0;
+    if (this.path) return this.target?.via && this.path.length <= 1 ? 0 : 1;
+    if (this.clock - this.legs < 0.2) return 1;
+    if (this.now?.ride || this.target?.seat || this.target?.via) return 0;
+    return /^(?:stand|walk|run|attention|think|wave|talk|point|shy|cheer|clap|tada|count|sing|hand)/.test(this.animName) ? 0.12 : 0;
+  }
   get pose_() { return this.pose; }
 
   distance(o: { x: number; z: number }) { return Math.hypot(o.x - this.x, o.z - this.z); }
@@ -182,14 +200,17 @@ export class Kid {
   /** 자리가 정해 준 방향 */
   private placeYaw: number | undefined;
   private started = false;
-  private walkTo(p: Place) {
+  /** 정해진 자리에서 시작하는 놀이를 하러 가는 중 */
+  private get exact() { return !!this.now?.ride || !!this.queue[0]?.ride; }
+  private walkTo(want: Place) {
+    const p = want.seat || want.via || want.y || this.exact ? want : this.world.room(this, want);
     this.target = p;
     this.started = false;
     if (this.distance(p) < 0.12) { this.path = null; return; }
     const to: Point = p.via ?? [p.x, p.z];
     this.path = this.distance({ x: to[0], z: to[1] }) < 0.1 ? [] : this.area.grid.path([this.x, this.z], to);
     if (p.via) this.path.push([p.x, p.z]);
-    this.stuck = 0;
+    this.stuck = this.squeeze = 0;
     this.y = 0;
   }
   private arrive() {
@@ -313,15 +334,22 @@ export class Kid {
       return;
     }
     dx /= d; dz /= d;
-    // 가까운 친구를 피해 옆으로 비킨다. 오래 막히면 그냥 지나간다.
+    this.squeeze = Math.max(0, this.squeeze - dt);
+    if (this.stuck > 0.4 && !last && this.area.grid.clear([this.x, this.z], path[1])) { path.shift(); this.stuck = 0; return; }
+    // 다 왔는데 친구가 서 있으면 그 옆에 선다.
+    if (this.stuck > 0.7 && last && d < 0.8 && !this.target!.seat && !this.target!.via && !this.target!.y && !this.exact) { this.target = { ...this.target!, x: this.x, z: this.z }; this.arrive(); return; }
+    if (this.stuck > (this.exact ? 1 : 2.5)) { this.squeeze = 0.8; this.stuck = 0; }
+    // 가까운 친구를 피해 옆으로 비킨다. 꽉 막혔을 때만 잠깐 사이로 빠져나간다.
     let px = 0, pz = 0;
-    if (this.stuck < 1.2 && !(last && d < 0.45)) {
+    if (!this.squeeze && !(last && d < 0.45)) {
       for (const o of others) {
         if (o === this || o.area !== this.area || o.hidden) continue;
         const ox = this.x - o.x, oz = this.z - o.z;
         const od = Math.hypot(ox, oz) || 0.01;
-        if (od > 0.62) continue;
-        const f = (0.62 - od) / 0.62;
+        if (od > 0.8) continue;
+        // 등 뒤에 있는 친구는 신경 쓰지 않는다.
+        if (ox * dx + oz * dz > 0.1) continue;
+        const f = (0.8 - od) / 0.8;
         const side = ox * dz - oz * dx >= 0 ? 1 : -1;
         px += (ox / od) * f * 0.9 + dz * side * f * 1.2;
         pz += (oz / od) * f * 0.9 - dx * side * f * 1.2;

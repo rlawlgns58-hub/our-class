@@ -23,13 +23,15 @@ import { Dance } from './dance';
 import { Events } from './events';
 import { updateMimic } from './mimic';
 import { Sound } from './music';
-import { perform } from './perform';
+import { perform, restyle, LOOKS } from './perform';
 import { Day } from './schedule';
 import { Travel } from './travel';
 
 export interface GameUi {
   curtain(mid: () => void): void;
   openWardrobe(k: Kid): void;
+  /** 꾸미기 화면에서 말로 바꾼 모습을 입어 본다. */
+  restyle(change: (l: Look) => Look): void;
   saveLook(k: Kid): void;
   /** 선생님이 눈을 감고 뜬다 (숨바꼭질) */
   eyes(shut: boolean): void;
@@ -38,6 +40,9 @@ export interface GameUi {
   /** 사진 찍는 불빛 */
   flash(): void;
 }
+
+/** 친구 둘 사이에 두는 거리(m). 머리끼리 닿지 않을 만큼 */
+const BODY = 0.54;
 
 export class Game {
   readonly scene = new THREE.Scene();
@@ -60,7 +65,11 @@ export class Game {
   dark = false;
   frozen = false;
   paused = false;
+  /** 꾸미기 화면이 열려 있다. 그동안은 거울 앞의 친구만 듣고 말한다. */
   dressing = false;
+  /** 앞장서기로 한 친구들. 다른 친구로 바꿀 때까지 줄의 맨 앞에 선다. */
+  leaders: Kid[] = [];
+  lined(): Kid[] { const front = this.leaders.filter((k) => this.kids.includes(k)); return [...front, ...this.kids.filter((k) => !front.includes(k))]; }
   mischief = true;
   /** "선생님 따라 해" 뒤에는 이름을 말하지 않아도 모두 따라 한다 */
   echo = false;
@@ -90,12 +99,14 @@ export class Game {
   }
 
   populate() {
+    this.leaders = [];
     this.activity?.finish(false);
     for (const k of this.kids) { k.interrupt(); k.body.dispose(); }
     this.kids = this.roster.friends.slice(0, 24).map((f, i) => new Kid(i, f.name, this.lookFor(f, i), personalityFor(i, f.personality), {
       beat: () => this.sound.beat,
       frozen: () => this.frozen,
       teacher: (k) => new THREE.Vector3(this.director.camera.position.x - k.area.ox, this.director.camera.position.y, this.director.camera.position.z),
+      room: (k, p) => this.berth(k, p),
       facing: (k) => (k.area === this.area ? this.director.facing(k) : 0),
       speak: (k, line) => this.say(k, line),
       step: (k) => idle(this, k),
@@ -106,7 +117,7 @@ export class Game {
     const d = defaultLook(i, f.gender);
     const given = (f.look && typeof f.look === 'object' ? f.look : {}) as Partial<Look>;
     const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
-    const look: Look = { ...d, ...given, colors: { ...(given.colors ?? d.colors) } };
+    const look: Look = { ...d, ...given, colors: { ...(given.colors ?? d.colors) }, face: { ...d.face, ...given.face }, acc: { ...given.acc } };
     look.hair = str(f.hair) ?? look.hair;
     look.hairColor = str(f.hairColor) ?? look.hairColor;
     if (typeof f.glasses === 'boolean') look.glasses = f.glasses;
@@ -119,6 +130,7 @@ export class Game {
   /** 후보 여러 개 가운데 하나를 골라 실행한다. */
   hear(candidates: string[], final: boolean): Heard {
     const h = parseBest(candidates, this.roster.friends);
+    if (this.dressing) { if (final) this.fitting(h); return h; }
     const now = performance.now();
     // 급한 말은 문장이 끝나기 전에 바로 한다.
     for (const a of h.actions) {
@@ -166,6 +178,18 @@ export class Game {
     else if (h.leftover) { const k = this.recent()?.[0]; if (k) this.puzzled(k); }
     return h;
   }
+  /** 꾸미는 동안: 거울 앞의 친구에게 하는 칭찬과 옷 이야기만 듣는다. 다른 친구들은 하던 놀이를 이어 간다. */
+  private fitting(h: Heard) {
+    const k = this.director.mirror;
+    if (!k || (h.names.length && !h.names.some((n) => n.name === k.name))) return;
+    for (const c of h.clauses) {
+      if (c.action.negated || c.action.refuse) continue;
+      const { id } = c.action;
+      if (LOOKS.has(id) && h.names.length) this.ui.restyle((l) => restyle(this, l, id, c.words));
+      else if (['pretty', 'good', 'best', 'love', 'congrats', 'clap'].includes(id)) { k.attention = 4; this.hearts(k); this.sound.effect('chime'); this.say(k, id === 'love' ? '저도 사랑해요!' : '고맙습니다!'); }
+    }
+    if (!h.clauses.length && h.names.length) { k.attention = 5; if (!this.speaker.busy) this.say(k, '네, 선생님!'); }
+  }
   hearText(text: string) { return this.hear([text], true); }
   /** 글자만 보고 무엇을 찾았는지 알려 준다. 아이들은 움직이지 않는다. */
   look(text: string) { return parse(text, this.roster.friends); }
@@ -187,7 +211,7 @@ export class Game {
     this.director.on(kids, 6);
     this.say(kids[0], '저요?');
   }
-  say(k: Kid, line: Line) { k.talkUntil = k.clock + this.speaker.say(line, { seed: k.seed, shy: k.nature.shy, gender: k.gender, nth: this.kids.filter((o) => o.id < k.id && o.gender === k.gender).length }, this.teacher); }
+  say(k: Kid, line: Line) { if (this.dressing && k !== this.director.mirror) return; k.talkUntil = k.clock + this.speaker.say(line, { seed: k.seed, shy: k.nature.shy, gender: k.gender, nth: this.kids.filter((o) => o.id < k.id && o.gender === k.gender).length }, this.teacher); }
 
   byName(names: string[]) { return names.map((n) => this.kids.find((k) => k.name === n)).filter((k): k is Kid => !!k); }
   remember(kids: Kid[]) {
@@ -229,8 +253,48 @@ export class Game {
     if (!k.area.spots.has(kind)) return { x: k.x, z: k.z };
     return k.area.spots.claim(kind, k, prefer);
   }
+  /** 가려는 곳에 다른 친구가 있거나 오는 중이면 그 둘레의 빈 곳을 준다. 쉬던 친구는 자리를 내준다. */
+  berth(k: Kid, p: Place): Place {
+    const taken: { x: number; z: number }[] = [];
+    for (const o of this.kids) {
+      if (o === k || o.hidden || o.area !== k.area || o.leaving) continue;
+      const at = o.goal ?? o;
+      if (Math.hypot(at.x - p.x, at.z - p.z) < BODY && !o.busy && k.busy && !o.goal && o.y < 0.1) { o.order([{ go: () => this.near(o, o, 0.9) }], 'idle'); continue; }
+      taken.push(at);
+    }
+    const open = (x: number, z: number) => taken.every((o) => Math.hypot(o.x - x, o.z - z) >= BODY);
+    if (open(p.x, p.z)) return p;
+    const from = Math.atan2(k.x - p.x, k.z - p.z);
+    for (const far of [0.56, 0.75, 1, 1.3, 1.7, 2.2]) for (let i = 0; i < 14; i++) {
+      const a = from + Math.ceil(i / 2) * (i % 2 ? 0.45 : -0.45), x = p.x + Math.sin(a) * far, z = p.z + Math.cos(a) * far;
+      if (k.area.grid.free(x, z) && open(x, z)) return { ...p, x, z };
+    }
+    return p;
+  }
+  /** 겹친 친구들을 떼어 놓는다. 걷는 친구가 비켜나고, 앉거나 자리를 잡은 친구는 그대로 있다. */
+  private spread(dt: number) {
+    if (this.frozen || this.place === 'stairs') return;
+    const n = this.kids.length;
+    for (let round = 0; round < 2; round++) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const a = this.kids[i], b = this.kids[j];
+      if (a.area !== b.area || a.hidden || b.hidden || Math.abs(a.y - b.y) > 0.3 || a.squeeze > 0 || b.squeeze > 0) continue;
+      const dx = a.x - b.x, dz = a.z - b.z;
+      if (Math.abs(dx) >= BODY || Math.abs(dz) >= BODY) continue;
+      const d = Math.hypot(dx, dz);
+      if (d >= BODY) continue;
+      const ga = a.give, gb = b.give, all = ga + gb;
+      if (!all) continue;
+      // 서 있는 친구끼리는 한 걸음 비키듯 천천히, 걷는 친구는 부딪힌 만큼 바로 물러난다.
+      const by = Math.min(BODY - d, (all >= 1 ? 3 : 0.5) * dt);
+      const ux = d > 0.01 ? dx / d : Math.cos(i * 2.4 + j), uz = d > 0.01 ? dz / d : Math.sin(i * 2.4 + j);
+      const shove = (k: Kid, s: number) => { const x = k.x + ux * s, z = k.z + uz * s, { grid } = k.area; if (grid.free(x, z) || !grid.free(k.x, k.z)) { k.x = x; k.z = z; } };
+      shove(a, (by * ga) / all);
+      shove(b, (-by * gb) / all);
+    }
+  }
   /** 다른 아이 옆의 빈 곳. 자기 자신이면 한 걸음 옮길 곳. */
   near(k: Kid, o: Kid, d: number): Place {
+    if (k !== o) d = Math.max(d, BODY + 0.02);
     const back = Math.atan2(k.x - o.x, k.z - o.z);
     for (let i = 0; i < 12; i++) {
       const a = (k === o ? 0 : back) + Math.ceil(i / 2) * (i % 2 ? 0.5 : -0.5);
@@ -429,6 +493,7 @@ export class Game {
       this.safe(() => k.update(dt, this.kids), () => k.order([]));
       if (!Number.isFinite(k.x + k.y + k.z + k.yaw)) { k.order([]); Object.assign(k, { x: 0, y: 0, z: 2, yaw: 0 }); }
     }
+    this.safe(() => this.spread(dt));
     this.rescueToys();
     if (this.afterTidy && this.toysLeft() === 0 && this.kids.every((k) => k.doing !== 'order' || k.animName === 'sit')) { this.afterTidy = false; if (this.day.phase === 'free') this.day.set('meeting'); }
     this.director.update(dt, this.kids);

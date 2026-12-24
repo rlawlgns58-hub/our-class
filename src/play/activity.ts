@@ -50,6 +50,7 @@ export class Legs {
     const d = Math.hypot(dx, dz);
     this.moving = d > 0.001 && speed > 0.05;
     let { x, z } = k;
+    k.legs = k.clock;
     if (this.moving) {
       const nx = x + (dx / d) * speed * dt, nz = z + (dz / d) * speed * dt;
       const g = k.area.grid, out = !g.free(x, z);

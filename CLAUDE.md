@@ -20,3 +20,7 @@
 - 한 군데가 잘못되어도 놀이가 멈추지 않게 Game.safe로 감싼다.
 - 꾸며 둔 모습(옷, 모자, 안경, 색, 머리, 얼굴)은 이름을 부른 친구만 바꾼다. 이름 없는 말이나 "얘들아"로 모두의 모습을 바꾸는 기능은 넣지 않는다(perform.ts의 LOOKS). 혼잣말로 꾸민 것이 사라지면 아이가 속상해한다.
 - 외자 이름은 명단에 name은 한 글자, family는 성으로 적는다. 한 글자는 낱말 전체가 이름을 부르는 모양일 때만 이름으로 본다(names.ts의 oneLetterAt, tests/one-letter.test.ts).
+- 꾸밀 것은 한 줄씩 더한다: 옷 kids/outfits.ts, 머리 kids/hairs.ts, 얼굴 kids/faces.ts, 장신구 kids/accessories.ts. 더한 뒤 꾸미기 창에서 앞뒤로 돌려 보며 삐져나온 곳이 없는지 본다. 얼굴은 모두 웃는 귀여운 것만 넣는다.
+- 꾸미는 동안(game.dressing)에는 거울 앞 친구만 듣고 말한다.
+- 친구끼리는 겹치지 않는다. 가려는 자리는 Game.berth가 비켜 주고, 부딪히면 Game.spread가 떼어 놓는다. 자리 사이는 0.56m보다 넓게 둔다. 놀이에서 자리를 직접 정하면(ride) 스스로 간격을 지켜야 한다.
+- 제일 앞에 설 친구는 game.leaders에 두고, 줄을 세울 때는 game.lined() 차례를 쓴다.

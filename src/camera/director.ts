@@ -48,6 +48,8 @@ export class Director {
   private aspect = 1;
   /** 옷장 화면에서 볼 아이 */
   mirror: Kid | null = null;
+  /** 얼굴과 머리를 꾸밀 때는 가까이서 본다. */
+  close = false;
   private pos = new THREE.Vector3();
   private look = new THREE.Vector3();
   private blend = 0;
@@ -160,8 +162,9 @@ export class Director {
     let fov = this.fov;
     if (this.mirror) {
       const k = this.mirror, wide = this.aspect > 1.1;
-      const at = new THREE.Vector3(this.area.ox + k.x - 0.7, 1.0, k.z + (wide ? 2.6 : 3.7));
-      const see = new THREE.Vector3(this.area.ox + k.x + (wide ? 0.68 : 0), wide ? 0.62 : -0.35, k.z);
+      const n = this.close ? 0.62 : 1;
+      const at = new THREE.Vector3(this.area.ox + k.x - 0.7 * n, 1.0, k.z + (wide ? 2.6 : 3.7) * n);
+      const see = new THREE.Vector3(this.area.ox + k.x + (wide ? 0.68 : 0) * n, this.close ? (wide ? 0.82 : 0.3) : wide ? 0.62 : -0.35, k.z);
       if (!this.blend) { this.pos.copy(eye); this.look.copy(to); }
       this.blend = 1;
       const s = 1 - Math.exp(-3 * dt);
