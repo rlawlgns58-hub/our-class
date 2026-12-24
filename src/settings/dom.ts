@@ -57,6 +57,7 @@ const P: Record<string, string> = {
 };
 // 대답할 때 쓰는 그림
 Object.assign(P, {
+  stick: '<path d="M24 5v38M5 24h38M17 12l7-7 7 7M17 36l7 7 7-7M12 17l-7 7 7 7M36 17l7 7-7 7"/>',
   love: '<path d="M24 41C10 31 5 23 7 15c2-7 12-9 17 0 5-9 15-7 17 0 2 8-3 16-17 26z" fill="currentColor"/>',
   smile: '<circle cx="24" cy="24" r="18"/><circle cx="17" cy="20" r="2.4" fill="currentColor" stroke="none"/><circle cx="31" cy="20" r="2.4" fill="currentColor" stroke="none"/><path d="M15 28c4 7 14 7 18 0"/>',
   hug: '<circle cx="17" cy="12" r="6"/><circle cx="32" cy="15" r="5" fill="currentColor"/><path d="M7 41V30c0-7 5-10 10-10 4 0 6 2 8 5h11M41 41V30c0-4-3-7-8-7M14 32h20"/>',

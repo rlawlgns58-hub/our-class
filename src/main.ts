@@ -142,19 +142,32 @@ async function boot() {
   };
   addEventListener('keydown', (e) => { if (forWalking(e) && director.key(e.code, true)) { e.preventDefault(); if (pics.classList.contains('many')) hidePics(); } });
   addEventListener('keyup', (e) => { director.key(e.code, false); });
-  addEventListener('blur', () => director.letGo());
-  const pad = el('div', { class: 'pad' });
-  for (const [name, label, go, turn] of [['up', '앞으로 걷기', 1, 0], ['left', '왼쪽 보기', 0, 1], ['right', '오른쪽 보기', 0, -1], ['down', '뒤로 걷기', -1, 0]] as const) {
-    const b = el('button', { class: name, 'aria-label': label }, icon('arrow'));
-    const set = (on: number) => { if (go) director.pad.go = go * on; else director.pad.turn = turn * on * 0.7; };
-    b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); set(1); };
-    b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => set(0);
-    b.oncontextmenu = (e) => e.preventDefault();
-    pad.append(b);
-  }
+  addEventListener('blur', () => { director.letGo(); rest(); });
+  // 태블릿과 휴대폰: 왼쪽 아래 조이스틱. 위아래로 밀면 걷고, 옆으로 밀면 돈다. 살짝 밀면 천천히 간다.
+  const knob = el('i', {}, icon('stick'));
+  const pad = el('div', { class: 'pad', role: 'application', 'aria-label': '조이스틱. 밀어서 걸어요' }, knob);
+  let thumb: number | null = null;
+  const push = (e: PointerEvent) => {
+    const r = pad.getBoundingClientRect(), far = r.width * 0.34;
+    let x = (e.clientX - r.left - r.width / 2) / far, y = (e.clientY - r.top - r.height / 2) / far;
+    const d = Math.hypot(x, y);
+    if (d > 1) { x /= d; y /= d; }
+    knob.style.transform = `translate(${x * far}px,${y * far}px)`;
+    // 가운데 근처는 멈춤. 똑바로 밀 때 조금 비뚤어도 돌지 않게 옆은 더 너그럽게 본다.
+    const soft = (v: number, rest: number) => (Math.abs(v) < rest ? 0 : Math.sign(v) * (Math.abs(v) - rest) / (1 - rest));
+    director.pad.go = -soft(y, 0.18);
+    director.pad.turn = -soft(x, 0.28);
+  };
+  const rest = () => { thumb = null; pad.classList.remove('on'); knob.style.transform = ''; director.pad.go = director.pad.turn = 0; };
+  pad.addEventListener('pointerdown', (e) => { if (thumb !== null) return; e.preventDefault(); thumb = e.pointerId; pad.setPointerCapture(e.pointerId); pad.classList.add('on'); if (pics.classList.contains('many')) hidePics(); push(e); });
+  pad.addEventListener('pointermove', (e) => { if (e.pointerId === thumb) push(e); });
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) pad.addEventListener(end, (e) => { if (e.pointerId === thumb) rest(); });
+  pad.addEventListener('contextmenu', (e) => e.preventDefault());
   hud.append(pad);
   const touch = matchMedia('(pointer: coarse)');
   const showPad = () => document.body.classList.toggle('touch', touch.matches);
+  // 키보드 덮개를 낀 태블릿도 화면을 만지면 조이스틱이 나온다.
+  addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') document.body.classList.add('touch'); }, true);
   touch.addEventListener('change', showPad);
   showPad();
   let drag: { id: number; x: number; y: number; far: number } | null = null;
@@ -245,17 +258,22 @@ async function boot() {
   };
   if (!new URLSearchParams(location.search).has('step')) renderer.setAnimationLoop(frame);
   Object.assign(window, { tick: (secs: number, draw = true) => { for (let t = 0; t < secs; t += 1 / 30) game.update(1 / 30); if (draw) renderer.render(game.scene, game.director.camera); } });
-  document.addEventListener('visibilitychange', () => { director.letGo(); last = since = performance.now(); frames = 0; if (document.hidden) { void game.sound.ctx?.suspend(); ear.stop(); } else { void game.sound.ctx?.resume(); if (earOn) ear.start(); } });
+  document.addEventListener('visibilitychange', () => { director.letGo(); rest(); last = since = performance.now(); frames = 0; if (document.hidden) { void game.sound.ctx?.suspend(); ear.stop(); } else { void game.sound.ctx?.resume(); if (earOn) ear.start(); } });
 
   // ── 시작 ──
   game.paused = true;
   hud.hidden = true;
+  /** 노는 동안 태블릿 화면이 꺼지지 않게 한다. */
+  const awake = () => { if (!document.hidden && !game.paused) void navigator.wakeLock?.request('screen').catch(() => {}); };
+  document.addEventListener('visibilitychange', awake);
   const go = () => {
     const splash = el('div', { class: 'splash' }, el('button', { 'aria-label': '시작', onclick: () => {
       splash.remove();
       hud.hidden = false;
       game.sound.unlock();
       game.sound.effect('bell');
+      if (document.body.classList.contains('touch') && !options.typing) void document.documentElement.requestFullscreen?.().catch(() => {});
+      awake();
       game.paused = false;
       game.day.arrive();
       if (options.mic && Listener.supported) toggleEar(true);
@@ -291,7 +309,7 @@ async function boot() {
       el('h3', {}, '우리 반 친구'), el('p', { class: 'dim' }, `성을 빼고 이름만 넣어요. 이름 옆에서 성별을 고르면 목소리가 달라져요. 이 브라우저에만 저장돼요. ${count}`),
       names, el('div', { class: 'row' }, rosterPicker((r) => { draft = r; names.value = ''; showList(); note.textContent = `친구 ${r.friends.length}명을 불러왔어요.`; }, (t) => { note.textContent = t; })), note, list,
       el('h3', {}, '마이크'), el('p', { class: 'dim' }, '크롬은 말소리를 브라우저 회사 서버로 보내 글자로 바꿔요. 이 놀이는 녹음을 저장하지 않아요. 마이크 단추를 켤 때만 들어요.'),
-      el('h3', {}, '움직이기'), el('p', { class: 'dim' }, '선생님 눈으로 아이들을 봐요. 위아래 화살표 키로 걷고, 양옆 화살표 키로 돌아요. 휴대폰과 태블릿에는 화살표 단추가 나와요.'),
+      el('h3', {}, '움직이기'), el('p', { class: 'dim' }, '선생님 눈으로 아이들을 봐요. 위아래 화살표 키로 걷고, 양옆 화살표 키로 돌아요. 태블릿과 휴대폰에서는 화면 왼쪽 아래 조이스틱을 밀어요.'),
       el('label', { class: 'check' }, typing, '글자로 말하는 칸 보이기'),
       el('button', { class: 'main', onclick: () => {
         if (draft) use(draft);

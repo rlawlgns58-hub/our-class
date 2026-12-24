@@ -5,7 +5,8 @@ export type LocalState = 'unknown' | 'ready' | 'downloadable' | 'none';
 
 const Recognition: any = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
 const LANG = 'ko-KR';
-const ANDROID = /Android/i.test(navigator.userAgent);
+/** 갤럭시탭의 크롬은 큰 화면에서 자기를 데스크톱 리눅스라고 소개하기도 한다. */
+const ANDROID = /Android/i.test(navigator.userAgent) || (/Linux/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 export class Listener {
   state: EarState = Recognition ? 'off' : 'unsupported';
@@ -82,9 +83,11 @@ export class Listener {
         const res = e.results[i];
         const list = Array.from({ length: res.length }, (_, k) => String(res[k].transcript).trim()).filter(Boolean);
         if (!list.length) continue;
-        this.pending = res.isFinal ? null : list;
-        this.onheard(list, res.isFinal);
-        if (res.isFinal && this.once) this.wanted = false;
+        // 안드로이드는 말하는 도중의 글도 확신 0인 채로 "끝"이라고 준다. 진짜 끝은 onend에서 한 번만 처리한다.
+        const final = res.isFinal && !(ANDROID && res[0].confidence === 0);
+        this.pending = final ? null : list;
+        this.onheard(list, final);
+        if (final && this.once) this.wanted = false;
       }
     };
     r.onerror = (e: any) => {
