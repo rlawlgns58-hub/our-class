@@ -82,6 +82,8 @@ export class Lunch extends Activity {
   protected tick() {
     const { g } = this;
     if (this.state === 'serve' && ((this.seats.size >= this.kids.length && this.t > 3) || this.t > 80)) { this.next('eat'); g.say(this.kids[0], '잘 먹겠습니다!'); g.director.wide(); return; }
+    // 문 쪽에 서 있는 줄이 보이게 한다.
+    if (this.state === 'serve') g.director.track(this.kids.filter((k) => !this.seats.has(k)).slice(0, 6));
     if (this.state !== 'eat') return;
     if (this.t > this.chat && this.t - this.since > 5) { this.chat = this.t + 7 + Math.random() * 5; g.say(this.kids[Math.floor(Math.random() * this.kids.length)], '맛있어요'); }
     if (this.t - this.since > 45) this.tidy();

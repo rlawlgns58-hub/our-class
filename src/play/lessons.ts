@@ -92,7 +92,8 @@ export class Follow extends Activity {
           const dist = Math.hypot(p.x - k.x, p.z - k.z);
           // 앞 친구에게 바짝 닿으면 선다. 선생님이 벽을 등지고 서면 줄이 모이기 때문이다.
           const near = this.kids.slice(0, this.kids.indexOf(k)).some((o) => o.distance(k) < 0.6 && (o.x - k.x) * (p.x - k.x) + (o.z - k.z) * (p.z - k.z) > 0);
-          if (dist < 0.12 || near) { k.legs = k.clock; return { yaw: d.facing(k), anim: 'stand', animT: k.clock }; }
+          const close = k.distance(d) < 1.35 && (d.x - k.x) * (p.x - k.x) + (d.z - k.z) * (p.z - k.z) > 0;
+          if (dist < 0.12 || near || close) { k.legs = k.clock; return { yaw: d.facing(k), anim: 'stand', animT: k.clock }; }
           return me.move(p.x - k.x, p.z - k.z, Math.min(2.9, 0.7 + dist * 1.6), dt);
         },
       }]);
@@ -176,6 +177,8 @@ export class Parade extends Activity {
   }
   protected tick(dt: number) {
     if (!this.going) { if (this.ready.size >= this.kids.length || this.t > 9) { this.going = true; this.g.sound.effect('chime'); } return; }
+    // 앞장선 친구들이 화면 밖으로 나가지 않게 눈으로 따라간다.
+    this.g.director.track(this.kids.slice(0, 5));
     if ((this.gone += dt) < 34) return;
     const front = this.kids[0];
     this.g.say(front, '도착했어');

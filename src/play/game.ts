@@ -274,6 +274,15 @@ export class Game {
   /** 겹친 친구들을 떼어 놓는다. 걷는 친구가 비켜나고, 앉거나 자리를 잡은 친구는 그대로 있다. */
   private spread(dt: number) {
     if (this.frozen || this.place === 'stairs') return;
+    // 선생님 얼굴 앞에 바짝 붙지 않게 한다.
+    const me = this.director;
+    if (!this.dressing) for (const k of this.kids) {
+      if (k.area !== this.area || !k.give) continue;
+      const gap = k.clock - k.legs < 0.2 ? 1.25 : 0.85, dx = k.x - me.x, dz = k.z - me.z, d = Math.hypot(dx, dz) || 0.01;
+      if (d >= gap) continue;
+      const by = Math.min(gap - d, 1.6 * dt), x = k.x + (dx / d) * by, z = k.z + (dz / d) * by;
+      if (k.area.grid.free(x, z)) { k.x = x; k.z = z; }
+    }
     const n = this.kids.length;
     for (let round = 0; round < 2; round++) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const a = this.kids[i], b = this.kids[j];

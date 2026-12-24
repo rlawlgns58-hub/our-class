@@ -80,6 +80,9 @@ export class Director {
   }
 
   on(kids: Kid[], secs = 6) { this.focus = kids; this.until = this.clock + secs; }
+  /** 움직이는 친구들을 눈으로 따라간다. 아이가 직접 둘러보는 동안에는 끌어당기지 않는다. */
+  track(kids: Kid[]) { if (this.clock - this.touched > 4 && (this.clock > this.until || this.focus === this.tracked)) this.on(this.tracked = kids, 1.5); }
+  private tracked: Kid[] = [];
   /** 돌발상황 쪽을 살짝 본다. 선생님이 부른 아이를 보고 있으면 그대로 둔다. */
   /** aim은 바라볼 높이. 바닥의 물건은 낮게, 하늘은 높게 본다. */
   notice(kids: Kid[], aim = 0.66) { if (this.clock > this.until - 1) { this.on(kids, 5); this.aim = aim; } }

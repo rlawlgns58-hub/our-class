@@ -87,7 +87,7 @@ export function slideSteps(game: Game, kid: Kid): Step[] {
   return [
     { go: () => game.claim(kid, 'slide'), run: true },
     // 앞사람이 내려갈 때까지 기다린다.
-    { anim: 'stand', secs: 14, face: 'happy', until: (k) => !game.slider || game.slider === k },
+    { anim: 'stand', secs: 70, face: 'happy', until: (k) => !game.slider || game.slider === k },
     {
       anim: 'climb', secs: 5.6, face: 'joy',
       start: (k) => { game.slider = k; k.area.spots.release(k.id); },
