@@ -67,6 +67,8 @@ export class Game {
   private memory: { kids: Kid[]; before: Kid[]; at: number } = { kids: [], before: [], at: -1e9 };
   private hemi = new THREE.HemisphereLight('#fff6e6', '#d9a978', 1.75);
   private sun = new THREE.DirectionalLight('#fff1d6', 2.3);
+  /** 선생님이 창을 등지고 볼 때 아이 얼굴이 어둡지 않게 비추는 빛 */
+  private fill = new THREE.DirectionalLight('#fff4e2', 0);
   private wantLight = { hemi: 1.75, sun: 2.3, color: new THREE.Color('#fff1d6'), bg: new THREE.Color('#ffe9cf') };
   private bg = new THREE.Color('#ffe9cf');
   private quick = new Map<string, number>();
@@ -74,7 +76,7 @@ export class Game {
   constructor(public roster: Roster, readonly ui: GameUi) {
     this.room = new Classroom(roster.friends.length);
     this.scene.background = this.bg;
-    this.scene.add(this.room.group, this.yard.group, this.cafe.group, this.gym.group, this.stairs.group, this.hemi, this.sun, this.sun.target);
+    this.scene.add(this.room.group, this.yard.group, this.cafe.group, this.gym.group, this.stairs.group, this.hemi, this.sun, this.sun.target, this.fill, this.fill.target);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
@@ -430,6 +432,10 @@ export class Game {
     const ox = this.area.ox;
     this.sun.position.set(ox + 4.5, 10, 7.5);
     this.sun.target.position.set(ox, 0, -0.6);
+    const d = this.director;
+    this.fill.intensity = this.sun.intensity * 0.6 * (0.5 + 0.5 * Math.cos(d.yaw));
+    this.fill.position.set(ox + d.x, 3.2, d.z);
+    this.fill.target.position.set(ox + d.x + Math.sin(d.yaw) * 4, 0.8, d.z + Math.cos(d.yaw) * 4);
     // 색색의 불빛
     const { disco, toiletDoor, outDoor } = this.room;
     if (disco.parent !== this.area.group) this.area.group.add(disco);
