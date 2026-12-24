@@ -4,7 +4,13 @@ import { outfit, outfitFor, paintFor, type Look, type Slot } from '../kids/wardr
 import { slideSteps, swingSteps } from '../kids/brain';
 import type { Clause, Heard } from '../voice/parser';
 import type { Line } from '../voice/lines';
-import { PLAIN } from './actions';
+import type { PropId } from '../world/props';
+import type { SpotKind } from '../world/spots';
+import { PLAIN, WHERE } from './actions';
+import type { Activity } from './activity';
+import { Follow, Photo, RollCall, Story } from './lessons';
+import { Lunch } from './lunch';
+import { BallPairs, Course, HideSeek, laps, Parachute, PeClass, RedLight, Shooting, Tag, TugWar } from './sports';
 import { DANCE_ACTIONS } from './dance';
 import type { Game } from './game';
 import { startMimic } from './mimic';
@@ -12,11 +18,19 @@ import { isTrick, trickSteps } from './tricks';
 
 /** 장난기 많은 아이가 한 번쯤 뜸을 들일 수 있는 명령 */
 const MAY_DAWDLE = new Set(['sit', 'stand', 'go-seat', 'line-up', 'tidy', 'come-front', 'gather-mat', 'nap', 'quiet']);
-const INDOOR = new Set(['chair', 'blocks', 'house', 'book', 'art', 'sink', 'locker', 'window', 'mirror', 'toilet', 'nap', 'basket']);
+/** 이 자리가 없는 곳에서는 대신 쓰는 자리 */
+const INSTEAD: Partial<Record<SpotKind, SpotKind>> = { chair: 'mat', sink: 'water', window: 'front', locker: 'mat' };
+/** 손에 드는 것 */
+const HOLD: Record<string, PropId> = { water: 'cup', teeth: 'brush', book: 'bookOpen', tissue: 'tissue', flower: 'can' };
 const PRAISE: Record<string, Line> = { good: '헤헤, 고맙습니다!', best: '야호!', thanks: '저도 고마워요!', pretty: '고맙습니다!', okay: '네, 괜찮아요!', 'no-cry': '네, 안 울어요!', love: '저도 사랑해요!', congrats: '고맙습니다!' };
-const SILENT = new Set(['freeze', 'unfreeze', 'faster', 'slower', 'music-off', 'yes']);
+/** 앉아서도 할 수 있는 몸짓 */
+const SEATED: Record<string, string> = { shh: 'sitShh', rps: 'sitRps', kokoko: 'sitKokoko' };
+/** 대답 대신 바로 외치는 명령 */
+const CHANT = new Set(['rps', 'kokoko', 'hush', 'bunny', 'lion', 'duckling', 'elephant', 'penguin', 'fighting', 'belly-bow']);
+const SILENT = new Set(['found', 'give-up', 'chew', 'more', 'tray', 'lights-off', 'lights-on', 'freeze', 'unfreeze', 'faster', 'slower', 'music-off', 'yes']);
 
 export function perform(g: Game, h: Heard) {
+  if (g.travel.on) { g.travel.hear(h); return; }
   const touched = new Set<Kid>();
   let replied = false;
   const reply = (kids: Kid[], line: Line = '네!') => {
@@ -33,6 +47,7 @@ export function perform(g: Game, h: Heard) {
       if (touched.has(k)) { k.then(steps); return; }
       g.events.drop(k);
       g.dance.leave(k);
+      g.hold(k, null);
       let first: Step[] = [];
       if (MAY_DAWDLE.has(id) && !k.owes && g.mischief && !touched.size && Math.random() < k.nature.mischief * 0.28) {
         k.owes = true;
@@ -68,11 +83,11 @@ export function perform(g: Game, h: Heard) {
 
     // 자리가 다른 장소에 있으면 다 같이 옮겨 가서 이어 한다.
     const spec = PLAIN[id];
-    const needIn = (spec?.at && INDOOR.has(spec.at)) || ['snack', 'nap', 'toilet', 'go-home', 'costume', 'change-clothes', 'wardrobe'].includes(id);
-    if ((needIn && g.place === 'out') || (id === 'slide' && g.place === 'in')) {
+    const need = c.action.negated ? undefined : WHERE[id];
+    if (need && !need.some((p) => p === g.place)) {
       const rest = h.clauses.slice(n).map((x) => ({ ...x, who: x.who ?? (everyone ? 'all' as const : kids.map((k) => k.name)) }));
-      reply(kids);
-      g.travel(needIn ? 'in' : 'out', () => perform(g, { ...h, clauses: rest }));
+      reply(kids, need[0] === 'cafe' ? '밥 먹으러 간다' : need[0] === 'gym' ? '강당 간다' : '네!');
+      g.travel.go(need[0], () => perform(g, { ...h, clauses: rest }));
       return;
     }
 
@@ -85,28 +100,30 @@ export function perform(g: Game, h: Heard) {
         if (id === 'clap' && k.animName === 'chair') return [{ anim: 'chairClap', secs: spec.secs, face: 'joy', yaw: k.yaw }, { anim: 'chair', secs: 20, yaw: k.yaw }];
         const seated = k.animName === 'sit' || k.animName === 'sitWiggle';
         const steps: Step[] = [];
-        if (spec.at) steps.push({ go: () => g.claim(k, spec.at!, everyone ? k.id : undefined), run: spec.run });
+        const at = spec.at && (k.area.spots.has(spec.at) || spec.at === 'front' ? spec.at : INSTEAD[spec.at] ?? 'mat');
+        const sitDown = spec.at === 'chair' && at === 'mat';
+        if (at) steps.push({ go: () => g.claim(k, at, everyone ? k.id : undefined), run: spec.run });
         steps.push({
-          anim: id === 'clap' && seated ? 'sitClap' : spec.anim, secs: spec.secs, face: spec.face, yaw: spec.facing ? 0 : undefined,
+          anim: sitDown ? 'sit' : id === 'clap' && seated ? 'sitClap' : seated && SEATED[spec.anim] ? SEATED[spec.anim] : spec.anim, secs: spec.secs, face: spec.face, yaw: spec.facing ? 0 : undefined,
           say: spec.say && kids[0] === k ? spec.say : undefined,
           start: () => {
-            if (id === 'water') g.hold(k, 'cup');
-            if (id === 'teeth') g.hold(k, 'brush');
-            if (id === 'book') g.hold(k, 'bookOpen');
-            if (id === 'tissue') g.hold(k, 'tissue');
-            if (id === 'wash-hands') g.sound.effect('splash');
+            if (HOLD[id]) g.hold(k, HOLD[id]);
+            if (id === 'jumprope') g.rope(k, true);
+            if (id === 'wash-hands' || id === 'flower') g.sound.effect('splash');
             if (id === 'clap') g.sound.effect('clap');
           },
           end: () => {
-            if (['water', 'teeth', 'book', 'tissue'].includes(id)) g.hold(k, null);
+            if (HOLD[id]) g.hold(k, null);
+            if (id === 'jumprope') g.rope(k, false);
             if (id === 'blocks') g.room.dropToy(k.x + 0.5, k.z + 0.5);
           },
         });
         if (id === 'attention') steps.push({ anim: 'bow', secs: 2 });
         return steps;
       }, id);
-      if (!spec.say || everyone) reply(kids);
+      if ((!spec.say || everyone) && !CHANT.has(id)) reply(kids);
       else replied = true;
+      if (id === 'stage' && !everyone) g.kids.filter((k) => !kids.includes(k) && !k.busy).forEach((k, i) => k.order([{ go: () => g.claim(k, 'mat', i + 6), run: true }, { anim: 'sitClap', secs: 14, face: 'joy' }]));
       continue;
     }
     SPECIAL[id]?.({ g, kids, everyone, c, give, reply });
@@ -147,7 +164,7 @@ function together({ g, kids, everyone, give, reply }: Ctx, left: string, right: 
 
 const SPECIAL: Record<string, (x: Ctx) => void> = {
   sit: ({ g, kids, c, give, reply }) => {
-    const chair = /자리|의자/.test(c.action.part) && g.place === 'in';
+    const chair = /자리|의자/.test(c.action.part) && kids[0].area.spots.has('chair');
     const mat = /매트/.test(c.action.part);
     give(kids, (k) => {
       if (chair) return [{ go: () => g.claim(k, 'chair', k.id) }, { anim: 'chair', secs: 50, face: 'happy' }];
@@ -175,12 +192,91 @@ const SPECIAL: Record<string, (x: Ctx) => void> = {
     give(kids, (k) => (k.animName === 'chair' ? [{ anim: 'chairHandUp', secs: 12, face: 'joy', yaw: k.yaw }, { anim: 'chair', secs: 20, yaw: k.yaw }] : k.animName.startsWith('sit') ? [{ anim: 'sitHandUp', secs: 12, face: 'joy', yaw: 0 }, { anim: 'sit', secs: 20 }] : [{ anim: 'handUp', secs: 12, face: 'joy', yaw: 0 }]));
     reply(kids, '저요, 저요!');
   },
-  'go-out': ({ g, kids, reply }) => { reply(kids, '와, 신난다!'); if (g.place === 'in') g.travel('out'); },
-  'go-in': ({ g, kids, reply }) => { reply(kids); if (g.place === 'out') g.travel('in'); },
+  'go-out': ({ g, kids, reply }) => { reply(kids, '와, 신난다!'); g.travel.go('out'); },
+  'go-in': ({ g, kids, reply }) => { reply(kids); g.travel.go('in'); },
+  'go-gym': ({ g, kids, reply }) => { reply(kids, '강당 간다'); g.travel.go('gym'); },
+  // 급식실에 가면 바로 줄을 서서 밥을 받는다.
+  'go-cafe': ({ g, kids, reply }) => {
+    if (g.place === 'cafe') { reply(kids); return; }
+    reply(kids, '밥 먹으러 간다');
+    g.travel.go('cafe', () => g.begin(() => new Lunch(g, [...g.kids])));
+  },
+  lunch: ({ g, kids }) => {
+    if (g.activity instanceof Lunch) { g.say(kids[0], g.activity.eating ? '꼭꼭 씹을게요' : '맛있는 냄새'); return; }
+    g.settle();
+    g.begin(() => new Lunch(g, [...g.kids]));
+  },
+  chew: ({ g, kids }) => { kids.forEach((k) => { k.attention = 2.5; }); g.say(kids[0], '꼭꼭 씹을게요'); },
+  more: ({ g, kids, everyone, reply }) => {
+    const l = g.activity;
+    const eaters = everyone ? [...kids].sort(() => Math.random() - 0.5).slice(0, 2) : kids;
+    if (!(l instanceof Lunch) || !eaters.filter((k) => l.more(k)).length) reply(kids);
+    else g.director.on(eaters, 5);
+  },
+  tray: ({ g, kids, reply }) => { if (g.activity instanceof Lunch) g.activity.tidy(); else reply(kids); },
+  'gym-class': (x) => start(x, (g, kids) => new PeClass(g, kids)),
+  laps: ({ g, kids, give, reply }) => { give(kids, (k, i) => laps(g, k, i)); reply(kids, '하나 둘'); },
+  ball: (x) => start(x, (g, kids) => new BallPairs(g, pairs(g, kids, x.everyone))),
+  shoot: (x) => start(x, (g, kids) => new Shooting(g, kids)),
+  vault: (x) => start(x, (g, kids) => new Course(g, kids, ['vault'])),
+  beam: (x) => start(x, (g, kids) => new Course(g, kids, ['beam'])),
+  course: (x) => start(x, (g, kids) => new Course(g, kids, ['beam', 'vault'])),
+  parachute: (x) => start(x, (g) => new Parachute(g, [...g.kids]), true),
+  'tug-war': (x) => start(x, (g) => new TugWar(g, [...g.kids]), true),
+  'red-light': (x) => { const a = x.g.activity; if (a instanceof RedLight) a.call(); else start(x, (g, kids) => new RedLight(g, kids)); },
+  tag: (x) => start(x, (g, kids) => new Tag(g, kids.length < 3 ? [...g.kids] : kids)),
+  'hide-seek': (x) => start(x, (g, kids) => new HideSeek(g, kids)),
+  found: ({ g, kids, c, reply }) => { const a = g.activity; if (a instanceof HideSeek) a.spotted(Array.isArray(c.who) ? kids : null); else reply(kids); },
+  'give-up': ({ g, kids, reply }) => { if (g.activity instanceof HideSeek) g.activity.comeOut(); else reply(kids); },
+  follow: (x) => start(x, (g, kids) => new Follow(g, kids)),
+  'roll-call': (x) => start(x, (g, kids) => new RollCall(g, kids)),
+  story: (x) => start(x, (g, kids) => new Story(g, kids)),
+  photo: (x) => start(x, (g, kids) => new Photo(g, kids)),
+  swing: ({ g, kids, give, reply }) => {
+    if (g.day.phase !== 'free') g.day.set('free');
+    give(kids, (k) => (k.area.spots.room('swing') ? swingSteps(g, k) : slideSteps(g, k)));
+    reply(kids, '와, 신난다!');
+  },
+  craft: ({ g, kids, everyone, give, reply }) => {
+    give(kids, (k) => [
+      { go: () => g.claim(k, 'chair', everyone ? k.id : undefined) },
+      { anim: 'craft', secs: 16, face: 'happy', start: () => g.hold(k, 'craft'), end: () => g.hold(k, null) },
+      { go: () => g.claim(k, 'front'), run: true, face: 'joy' },
+      { anim: 'show', secs: 4, face: 'proud', yaw: 0, say: k === kids[0] ? '제가 만들었어요' : undefined, start: () => g.hold(k, 'craft'), end: () => g.hold(k, null) },
+    ]);
+    reply(kids);
+  },
+  'line-up': ({ g, kids, everyone, give, reply }) => {
+    give(kids, (k, i) => [{ go: () => g.claim(k, 'line', everyone ? i : undefined) }, { anim: 'attention', secs: 40, face: 'happy', say: i === kids.length - 1 ? '줄 섰어요' : undefined }], 'line-up');
+    reply(kids);
+  },
+  'line-two': ({ g, kids, give, reply }) => {
+    give(kids, (k, i) => [{ go: () => { const p = k.area.spots.at('line', i >> 1); return { ...p, z: p.z + (i % 2 ? 0.62 : 0) }; } }, { anim: 'attention', secs: 40, face: 'happy', say: i === kids.length - 1 ? '줄 섰어요' : undefined }]);
+    reply(kids);
+  },
+  'bag-on': (x) => bag(x, true),
+  'bag-off': (x) => bag(x, false),
+  'lights-off': ({ g, kids }) => { g.dark = true; g.light('day'); g.sound.effect('pop'); g.say(kids[0], '깜깜해요'); },
+  'lights-on': ({ g, kids, reply }) => { g.dark = false; g.light(g.day.phase === 'nap' ? 'night' : 'day'); g.sound.effect('pop'); reply(kids); },
+  fire: ({ g, kids }) => {
+    g.sound.effect('bell');
+    const calm = () => { g.kids.forEach((k, i) => k.order([{ go: () => g.claim(k, 'mat', i) }, { anim: 'sit', secs: 12, face: 'happy' }])); g.later(3.5, () => g.say(kids[0], '이제 괜찮아요!')); };
+    if (g.place === 'out') calm(); else g.travel.go('out', calm, true);
+  },
+  quake: ({ g, kids, give }) => {
+    // 책상 밑 자리가 있으면 들어가고, 없으면 그 자리에서 머리를 감싼다.
+    give(kids, (k) => {
+      const p = k.area.spots.has('chair') ? k.area.spots.claim('hide', k, k.id) : null;
+      const under = p?.seat ? p : null;
+      if (!under) k.area.spots.release(k.id);
+      return [...(under ? [{ go: under, run: true }] : []), { anim: 'duck', secs: under ? 7 : 9, face: 'surprised' as const }, ...(under?.via ? [{ go: { x: under.via[0], z: under.via[1] } }] : []), { anim: 'cheer', secs: 1.6, face: 'joy' as const, yaw: 0, say: kids[0] === k ? '이제 괜찮아요!' as const : undefined }];
+    });
+    g.say(kids[0], '머리 가려요');
+  },
   play: ({ g, kids, everyone, reply }) => {
     if (everyone) g.day.set('free');
     kids.forEach((k) => { g.events.drop(k); g.dance.leave(k); k.order([], 'order'); });
-    if (g.day.phase !== 'free') kids.forEach((k) => k.order([{ go: () => g.claim(k, g.place === 'in' ? 'blocks' : 'sand') }, { anim: g.place === 'in' ? 'build' : 'sandplay', secs: 20, face: 'joy' }]));
+    if (g.day.phase !== 'free') kids.forEach((k) => k.order([]));
     reply(kids, '와, 신난다!');
   },
   slide: ({ g, kids, give, reply }) => {
@@ -214,6 +310,7 @@ const SPECIAL: Record<string, (x: Ctx) => void> = {
   stop: (x) => {
     const { g, kids, everyone, reply } = x;
     g.echo = false;
+    if (g.activity && (everyone || g.activity.kids.some((k) => kids.includes(k)))) { g.activity.finish(false); reply(kids); return; }
     if (g.frozen) g.unfreeze();
     if (g.dance.on && (everyone || g.dance.dancers.some((d) => kids.includes(d)))) { endDance(g, reply); return; }
     for (const k of kids) {
@@ -262,6 +359,8 @@ const SPECIAL: Record<string, (x: Ctx) => void> = {
     if (!everyone && kids.length === 1) { give(kids, (k) => [{ go: () => g.claim(k, 'front', 0), run: true }, { anim: 'hug', secs: 3, face: 'joy', yaw: 0, start: () => g.hearts(k) }]); reply(kids, '선생님, 좋아요!'); return; }
     together(x, 'hug', 'hug', 3, 0.44, '좋아!');
   },
+  pair: (x) => together(x, 'holdL', 'holdR', 14, 0.72, '짝꿍 하자', false),
+  'high-five': (x) => together(x, 'highfive', 'highfive', 3.2, 0.62, '야호!'),
   'hold-hands': (x) => together(x, 'holdL', 'holdR', 8, 0.72, '손 잡자!', false),
   'play-together': (x) => together(x, 'build', 'build', 14, 0.95, '같이 놀자!'),
   yield: (x) => together(x, 'give', 'cheer', 3, 0.85, '너 먼저 해'),
@@ -270,10 +369,27 @@ const SPECIAL: Record<string, (x: Ctx) => void> = {
   yes: () => {},
 };
 
+/** 놀이 하나를 시작한다. 하던 일은 접는다. */
+function start({ g, kids }: Ctx, make: (g: Game, kids: Kid[]) => Activity, all = false) {
+  const list = all ? g.kids : kids;
+  if (g.frozen) g.unfreeze();
+  if (g.dance.on) g.dance.stop();
+  g.activity?.finish(false);
+  list.forEach((k) => { g.events.drop(k); g.dance.leave(k); g.hold(k, null); });
+  if (g.day.phase !== 'free') g.day.set('free');
+  if (list.length > 4) g.director.wide(); else g.director.on(list, 7);
+  g.begin(() => make(g, list));
+}
+function bag({ g, kids, give, reply }: Ctx, on: boolean) {
+  give(kids, (k) => [{ go: () => g.claim(k, 'locker') }, { anim: 'putOn', secs: 1.6, end: () => k.wear({ ...k.look, bag: on }) }, { anim: 'cheer', secs: 1.2, face: 'joy', yaw: 0 }]);
+  reply(kids);
+}
+
 function endDance(g: Game, reply: Ctx['reply']) {
   g.unfreeze();
+  const seat = g.area.spots.has('chair') ? 'chair' : 'mat';
   const all = g.dance.stop();
-  all.forEach((k, i) => k.order([{ anim: 'bow', secs: 1.9, face: 'joy', yaw: 0 }, { go: () => g.claim(k, g.place === 'in' ? 'chair' : 'mat', k.id) }, { anim: g.place === 'in' ? 'chair' : 'sit', secs: 12, face: 'happy' }], 'order', i * 0.05));
+  all.forEach((k, i) => k.order([{ anim: 'bow', secs: 1.9, face: 'joy', yaw: 0 }, { go: () => g.claim(k, seat, k.id) }, { anim: seat === 'chair' ? 'chair' : 'sit', secs: 12, face: 'happy' }], 'order', i * 0.05));
   if (all.length) reply(all, '재미있었다!');
 }
 
@@ -346,7 +462,7 @@ function wear({ g, kids, c, give, reply }: Ctx) {
 }
 
 export function tidySteps(g: Game, k: Kid, first: boolean): Step[] {
-  if (g.place === 'out') return [{ go: () => g.wander(k) }, { anim: 'pick', secs: 1 }, { go: () => g.wander(k), anim: 'carry' }, { anim: 'cheer', secs: 1.5, face: 'joy' }];
+  if (g.place !== 'in') return [{ go: () => g.wander(k) }, { anim: 'pick', secs: 1 }, { go: () => g.wander(k), anim: 'carry' }, { anim: 'cheer', secs: 1.5, face: 'joy' }];
   let toy: ReturnType<Game['grabToy']> = null;
   const again = (): Step[] => [
     { go: () => { toy = g.grabToy(k); return toy ? { x: toy.x, z: toy.z + 0.28, yaw: Math.PI } : g.near(k, k, 0.4); } },

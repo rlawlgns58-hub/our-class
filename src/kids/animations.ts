@@ -148,7 +148,60 @@ export const ANIMS: Record<string, Anim> = {
   sneeze: (t) => { const b = t < 0.9 ? -0.3 * ease(t) : 0.6 * (1 - ease((t - 0.95) * 1.6)); return pose({ sh: [-1.05, 0, 0], el: [-1.9, -0.4, 0], spine: [b * 0.6, 0, 0], head: [b, 0, 0] }); },
   hop: (t) => pose({ sh: [-0.15, 0, 0.1], el: [-0.5, -0.5, 0], hip: [0, -0.2, -0.05], y: STAND_Y + abs(sin(t * 6)) * 0.02, lean: [0, 0, sin(t * 6) * 0.05] }),
   whisper: (t, c) => pose({ ...SIT, spine: [0.05, 0, (c.seed % 2 > 1 ? 1 : -1) * 0.12], shR: [-1.1, 0.4, -0.1], elR: [-1.9, 0.2, 0], shL: [-0.55, 0, 0.1], elL: [-0.8, -0.4, 0], head: [0, sin(t * 2) * 0.05, 0] }),
+
+  // 강당에서 하는 체조와 놀이
+  jack: (t) => { const u = abs(sin(t * 4.4)); return pose({ y: STAND_Y + abs(sin(t * 8.8)) * 0.05, sh: [0, 0, mix(0.2, 2.8, u)], el: [0, 0, 0], hip: [0, 0, mix(0.02, 0.42, u)], ft: [0.2, 0, 0] }); },
+  squat: (t) => { const u = (1 - cos(t * 3.2)) / 2; return pose({ y: mix(STAND_Y, 0.25, u), hip: [-1.25 * u, 0, 0.2 * u], kn: [1.75 * u, 0, 0], ft: [-0.4 * u, 0, 0], spine: [0.3 * u, 0, 0], sh: [-1.45 * u, 0, 0.1], el: [-0.1, 0, 0] }); },
+  sideBend: (t) => { const s = sin(t * 1.9); return pose({ spine: [0, 0, s * 0.5], head: [0, 0, s * 0.2], shL: [0, 0, s < 0 ? mix(0.6, 2.9, -s) : 0.6], shR: [0, 0, s > 0 ? -mix(0.6, 2.9, s) : -0.6], el: [0, 0, 0], hip: [0, 0, 0.15] }); },
+  armCircle: (t) => pose({ sh: [-t * 3.4, 0, 0.12], el: [0, 0, 0], y: STAND_Y + abs(sin(t * 1.7)) * 0.015 }),
+  march: (t) => { const s = sin(t * 5.2); return pose({ y: STAND_Y + abs(s) * 0.02, hipL: [-max(0, s) * 1.25, 0, 0.03], knL: [max(0, s) * 1.4, 0, 0], hipR: [-max(0, -s) * 1.25, 0, -0.03], knR: [max(0, -s) * 1.4, 0, 0], shL: [s * 0.9, 0, 0.12], shR: [-s * 0.9, 0, -0.12], el: [-0.5, 0, 0] }); },
+  armsFront: () => pose({ sh: [-1.55, 0, 0.04], el: [0, 0, 0] }),
+  armsWide: () => pose({ sh: [0, 0, 1.5], el: [0, 0, 0] }),
+  lift: (t) => { const u = (1 - cos(t * 1.7)) / 2; return pose({ y: STAND_Y + u * 0.02, sh: [mix(-0.75, -2.35, u), 0, 0.12], el: [-0.35, 0, 0], head: [-0.25 * u, 0, 0] }); },
+  pull: (t, c) => { const s = sin(t * 2.6); return pose({ y: STAND_Y - 0.05, lean: [-0.32 - s * 0.1, 0, 0], sh: [-1.2, 0, -0.1], el: [-0.45 - s * 0.2, -0.25, 0], hipL: [-0.65, 0, 0.1], knL: [0.45, 0, 0], hipR: [-0.1, 0, -0.1], knR: [0.5, 0, 0], head: [0.15, 0, sin(t * 5 + c.seed) * 0.05] }); },
+  tossA: (t) => toss(t),
+  tossB: (t) => toss(t + 1.7),
+  shoot: (t) => { const a = ease((t - 0.35) * 3.4); return pose({ y: STAND_Y - 0.08 * ease(t * 4) + 0.2 * a * (1 - ease((t - 0.75) * 4)), kn: [0.5 * ease(t * 4) * (1 - a), 0, 0], sh: [mix(-1.5, -2.75, a), 0, 0.08], el: [mix(-1.5, -0.1, a), 0, 0], head: [-0.2, 0, 0] }); },
+  vault: (t) => { const u = ease(t * 3); return pose({ y: STAND_Y, hip: [-1.1 * u, 0, 1.05 * u], kn: [0.15, 0, 0], sh: [-1.3 * u, 0, 0.12], el: [0, 0, 0], spine: [0.35 * u, 0, 0], head: [-0.3 * u, 0, 0] }); },
+  balance: (t) => { const p = ANIMS.walk(t, { seed: 0, beat: 0 }); const q = pose({ sh: [0, 0, 1.45 + sin(t * 1.3) * 0.12], el: [0, 0, 0] }); const a = HEAD + JOINTS.indexOf('shL') * 3; p.set(q.subarray(a, a + 12), a); p[5] = sin(t * 1.3) * 0.08; return p; },
+  jumprope: (t) => { const u = max(0, sin(t * 7)); return pose({ y: STAND_Y + u * 0.13, sh: [-0.15, 0, 0.55], el: [-0.75, 0, 0.35 + sin(t * 7) * 0.12], kn: [u * 0.35, 0, 0], ft: [u * 0.5, 0, 0] }); },
+
+  // 수업과 약속
+  crouch: (t, c) => pose({ y: 0.17, hip: [-2.05, 0, 0.16], kn: [2.35, 0, 0], ft: [-0.2, 0, 0], spine: [0.45, 0, 0], head: [-0.1 + sin(t * 0.9 + c.seed) * 0.05, sin(t * 0.7 + c.seed) * 0.3, 0], sh: [-1.1, 0, -0.05], el: [-1.2, -0.4, 0] }),
+  duck: () => pose({ y: 0.17, hip: [-2.05, 0, 0.16], kn: [2.35, 0, 0], ft: [-0.2, 0, 0], spine: [0.6, 0, 0], head: [0.4, 0, 0], sh: [-2.5, 0, 0.35], el: [-1.75, -0.5, 0] }),
+  coverMouth: (t) => { const p = ANIMS.walk(t, { seed: 0, beat: 0 }); const q = pose({ shR: [-1.25, 0.55, -0.1], elR: [-1.95, 0.35, 0], shL: [-0.2, 0, 0.12] }); const a = HEAD + JOINTS.indexOf('shL') * 3; p.set(q.subarray(a, a + 12), a); return p; },
+  rps: (t) => { const c = t % 2.6; const b = c < 1.3 ? abs(sin(c * 4.8)) : 0; return pose({ shR: [c < 1.3 ? -0.9 - b * 0.5 : -1.45, 0, -0.08], elR: [c < 1.3 ? -1.1 + b * 0.3 : -0.1, 0, 0], y: STAND_Y + b * 0.02, head: [0, 0, c < 1.3 ? 0.08 : -0.08] }); },
+  kokoko: (t) => { const c = t % 2.8; const tap = c < 1.6 ? abs(sin(c * 5.9)) * 0.12 : 0; return pose({ shR: [c < 1.6 ? -1.2 : -1.35, 0.5, -0.12], elR: [(c < 1.6 ? -1.95 : -2.15) + tap, 0.32, 0], shL: [-0.1, 0, 0.12], head: [0.04, 0, c < 1.6 ? 0 : 0.14] }); },
+  peace: (t) => pose({ shR: [-0.35, 0, -0.85], elR: [-0.4, 0, -1.75], shL: [0, 0, 0.75], elL: [0, 0, 1.7], lean: [0, 0, 0.08 + sin(t * 2) * 0.02], head: [0, 0, 0.12], hipL: [0, 0.2, 0.1] }),
+  highfive: (t) => pose({ shR: [-2.35, 0, -0.08], elR: [-0.15 - abs(sin(t * 4)) * 0.3, 0, 0], y: STAND_Y + abs(sin(t * 4)) * 0.04, head: [-0.25, 0, 0] }),
+  craft: (t) => pose({ ...CHAIR, spine: [0.16, 0, 0], head: [0.28, sin(t * 0.7) * 0.06, 0], shL: [-0.95 + sin(t * 3.1) * 0.08, 0, 0.02], shR: [-0.95 - sin(t * 3.7) * 0.1, 0, -0.02], el: [-0.75, -0.4, 0] }),
+  pour: (t) => pose({ shR: [-1.05, 0.1, -0.05], elR: [-0.45, 0, -0.2], shL: [0.02, 0, 0.12], spine: [0.22, 0, 0], head: [0.25, 0, sin(t * 1.5) * 0.05] }),
+
+  sitShh: (t, c) => onFloor(ANIMS.shh(t, c)),
+  sitRps: (t, c) => onFloor(ANIMS.rps(t, c)),
+  sitKokoko: (t, c) => onFloor(ANIMS.kokoko(t, c)),
+
+  // 동물 흉내
+  bunny: (t) => { const u = max(0, sin(t * 6)); return pose({ y: STAND_Y + u * 0.16 - 0.02, sh: [0, 0, 2.7], el: [0, 0, 0.15 + u * 0.3], hip: [-0.35 * (1 - u), 0, 0.06], kn: [0.7 * (1 - u), 0, 0], ft: [u * 0.6, 0, 0] }); },
+  lion: (t) => { const r = ease(sin(t * 2.2) * 1.5); return pose({ sh: [mix(-0.8, -1.5, r), 0, 0.5], el: [mix(-1.7, -0.9, r), 0, 0], lean: [0.12 * r, 0, 0], hipL: [-0.35, 0, 0.12], head: [-0.2 * r, 0, sin(t * 3) * 0.06] }); },
+  duckling: (t) => { const s = sin(t * 5); return pose({ y: 0.27, hip: [-1.15, 0.25, 0.25], kn: [1.75, 0, 0], ft: [-0.4, 0, 0], lean: [0.1, 0, s * 0.14], sh: [0.35, 0, 0.55 + abs(s) * 0.35], el: [0, 0, 0.3] }); },
+  elephant: (t) => { const s = sin(t * 2); return pose({ spine: [0.42, 0, s * 0.1], head: [-0.15, 0, s * 0.06], shR: [-1.0 + s * 0.2, 0, -s * 0.45], elR: [-0.1, 0, 0], shL: [-1.35, 0.6, 0], elL: [-1.8, 0, 0], hipL: [-max(0, s) * 0.5, 0, 0], knL: [max(0, s) * 0.6, 0, 0], hipR: [-max(0, -s) * 0.5, 0, 0], knR: [max(0, -s) * 0.6, 0, 0] }); },
+  penguin: (t) => { const s = sin(t * 5); return pose({ lean: [0, 0, s * 0.17], sh: [0.1, 0, 0.42], el: [0, 0, 0.55], hipL: [0, 0.3, 0.02], hipR: [0, -0.3, -0.02], y: STAND_Y + abs(s) * 0.015, head: [-0.05, 0, -s * 0.1] }); },
 };
+/** 서서 하는 손짓을 바닥에 앉은 자세로 옮긴다. */
+function onFloor(p: Pose): Pose {
+  const q = pose({ ...SIT });
+  const a = HEAD + JOINTS.indexOf('shL') * 3;
+  q.set(p.subarray(a, a + 12), a);
+  return q;
+}
+/** 3.4초 주기로 한 번 던지고 한 번 받는다. */
+function toss(t: number): Pose {
+  const c = ((t % 3.4) + 3.4) % 3.4;
+  const push = ease(c * 5) * (1 - ease((c - 0.45) * 3));
+  const ready = ease((c - 2.4) * 2) + (1 - ease(c * 6));
+  return pose({ sh: [mix(-0.55, -1.5, push), 0, 0.04], el: [mix(-1.25 + ready * 0.35, -0.1, push), -0.2, 0], y: STAND_Y - 0.03 + push * 0.04, kn: [0.15 * (1 - push), 0, 0], hip: [-0.08, 0, 0.12] });
+}
 /** 놀리는 것처럼 보일 수 있어 따라 하지 않는 몸짓 */
 export const NEVER_MIMIC = new Set(['cry', 'sad', 'tug', 'fall', 'doze', 'sneeze', 'hop', 'whisper']);
 

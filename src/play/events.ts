@@ -289,6 +289,8 @@ export class Events {
     const def = EVENTS.find((e) => e.id === id);
     if (!def) return null;
     if (def.where !== 'any' && def.where !== this.g.place) return null;
+    // 창밖 구경은 창이 있는 교실이나 바깥에서만
+    if (id === 'window' && this.g.place !== 'in' && this.g.place !== 'out') return null;
     const kids = who ?? this.choose(def);
     if (!kids) return null;
     kids.forEach((k) => { this.g.dance.leave(k); if (def.fair) this.had[def.fair].add(k.id); this.rest.set(k.id, performance.now() / 1000); });
@@ -306,7 +308,7 @@ export class Events {
       h.def.tick?.(this.g, h);
       if (h.t > 40) this.finish(h, null);
     }
-    if (!this.g.day.calm || this.g.dance.on || this.g.paused || this.g.dressing) return;
+    if (!this.g.day.calm || this.g.activity || this.g.travel.on || this.g.dance.on || this.g.paused || this.g.dressing) return;
     this.wait -= dt;
     if (this.wait <= 0) {
       this.wait = 60 + Math.random() * 30;
@@ -341,6 +343,7 @@ export class Events {
   }
   /** 아이가 다른 명령을 받으면 그 상황은 끝난다. */
   drop(k: Kid) {
+    this.g.activity?.leave(k);
     for (const h of [...this.live]) {
       if (h.helper === k) h.helper = null;
       if (h.kids.includes(k)) { h.solved = true; this.clean(h); h.kids.filter((o) => o !== k && o.doing === 'event').forEach((o) => o.order([])); this.freeHelper(h); }

@@ -11,20 +11,30 @@ import type { Friend } from '../voice/names';
 import type { Line } from '../voice/lines';
 import { Speaker } from '../voice/speaker';
 import { Classroom, type Area, type Sky, type Toy } from '../world/classroom';
+import { Cafeteria } from '../world/cafeteria';
+import { Gym } from '../world/gym';
 import { Playground } from '../world/playground';
 import { PROPS, type PropId } from '../world/props';
 import type { SpotKind } from '../world/spots';
+import { Stairs } from '../world/stairs';
+import type { Activity } from './activity';
+import type { PlaceId } from './actions';
 import { Dance } from './dance';
 import { Events } from './events';
 import { updateMimic } from './mimic';
 import { Sound } from './music';
 import { perform } from './perform';
 import { Day } from './schedule';
+import { Travel } from './travel';
 
 export interface GameUi {
   curtain(mid: () => void): void;
   openWardrobe(k: Kid): void;
   saveLook(k: Kid): void;
+  /** 선생님이 눈을 감고 뜬다 (숨바꼭질) */
+  eyes(shut: boolean): void;
+  /** 사진 찍는 불빛 */
+  flash(): void;
 }
 
 export class Game {
@@ -34,11 +44,18 @@ export class Game {
   readonly director = new Director();
   readonly room: Classroom;
   readonly yard = new Playground();
+  readonly cafe = new Cafeteria();
+  readonly gym = new Gym();
+  readonly stairs = new Stairs();
   readonly dance = new Dance(this.sound);
   readonly day = new Day(this);
   readonly events = new Events(this);
   kids: Kid[] = [];
-  place: 'in' | 'out' = 'in';
+  place: PlaceId | 'stairs' = 'in';
+  /** 지금 하는 놀이나 수업. 한 번에 하나 */
+  activity: Activity | null = null;
+  /** 선생님이 불을 끔 */
+  dark = false;
   frozen = false;
   paused = false;
   dressing = false;
@@ -54,30 +71,32 @@ export class Game {
   private bg = new THREE.Color('#ffe9cf');
   private quick = new Map<string, number>();
 
-  constructor(public roster: Roster, private ui: GameUi) {
+  constructor(public roster: Roster, readonly ui: GameUi) {
     this.room = new Classroom(roster.friends.length);
     this.scene.background = this.bg;
-    this.scene.add(this.room.group, this.yard.group, this.hemi, this.sun, this.sun.target);
+    this.scene.add(this.room.group, this.yard.group, this.cafe.group, this.gym.group, this.stairs.group, this.hemi, this.sun, this.sun.target);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.sun.shadow.radius = 5;
-    Object.assign(this.sun.shadow.camera, { left: -8.5, right: 8.5, top: 8.5, bottom: -8.5, near: 1, far: 30 });
+    Object.assign(this.sun.shadow.camera, { left: -9.5, right: 9.5, top: 9, bottom: -9, near: 1, far: 30 });
+    this.director.enter(this.room);
     this.populate();
   }
 
   populate() {
+    this.activity?.finish(false);
     for (const k of this.kids) { k.interrupt(); k.body.dispose(); }
     this.kids = this.roster.friends.slice(0, 24).map((f, i) => new Kid(i, f.name, this.lookFor(f, i), personalityFor(i, f.personality), {
       beat: () => this.sound.beat,
       frozen: () => this.frozen,
       teacher: (k) => new THREE.Vector3(this.director.camera.position.x - k.area.ox, this.director.camera.position.y, this.director.camera.position.z),
+      facing: (k) => (k.area === this.area ? this.director.facing(k) : 0),
       speak: (k, line) => this.say(k, line),
       step: (k) => idle(this, k),
     }, f.gender ?? null));
     this.day.arrive();
-    this.showPlace();
   }
   private lookFor(f: Friend, i: number): Look {
     const d = defaultLook(i, f.gender);
@@ -132,11 +151,12 @@ export class Game {
       const kids = this.byName(h.names.map((n) => n.name));
       this.remember(kids);
       this.director.on(kids, 7);
-      if (kids.map((k) => this.events.called(k)).some(Boolean)) return h;
+      if (kids.map((k) => this.activity?.called(k) || this.events.called(k)).some(Boolean)) return h;
       if (h.leftover) this.puzzled(kids[0]);
       else this.answer(kids);
     } else if (h.unsure.length) this.askWho(h.unsure);
     else if (h.everyone) { this.say(this.kids.find((k) => !k.hidden) ?? this.kids[0], '네, 선생님!'); this.director.wide(); }
+    else if (h.leftover && this.activity?.heard()) return h;
     else if (h.leftover) { const k = this.recent()?.[0]; if (k) this.puzzled(k); }
     return h;
   }
@@ -146,7 +166,7 @@ export class Game {
 
   private get teacher() { return this.roster.teacherCall || '선생님'; }
   /** 이름을 부르면 고개를 돌리고 대답한다. 손으로 누른 것도 같다. */
-  call(k: Kid) { k.attention = 6; this.remember([k]); this.director.on([k], 8); this.sound.effect('pop'); if (!this.events.called(k)) this.answer([k]); }
+  call(k: Kid) { k.attention = 6; this.remember([k]); this.director.on([k], 8); this.sound.effect('pop'); if (this.activity?.called(k)) return; if (!this.events.called(k)) this.answer([k]); }
   private answer(kids: Kid[]) {
     kids.forEach((k) => { k.attention = 6; if (!k.busy) k.order([{ anim: /sit|build|read/.test(k.animName) ? 'sit' : k.animName === 'chair' ? 'chair' : 'stand', secs: 5, face: 'happy', yaw: k.animName === 'chair' ? k.yaw : 0 }]); });
     this.say(kids[0], kids[0].nature.shy > 0.7 ? '네…' : '네, 선생님!');
@@ -178,7 +198,24 @@ export class Game {
   }
 
   // ── 자리 ──
+  private fronts = new Map<Kid, { x: number; z: number }>();
+  /** 선생님 앞의 빈 곳. 선생님이 걸어 다니니 부를 때마다 새로 찾는다. */
+  private front(k: Kid): Place {
+    this.fronts.delete(k);
+    for (const [o, p] of this.fronts) if (!o.walking && o.distance(p) > 0.4) this.fronts.delete(o);
+    const d = this.director;
+    const taken = (p: { x: number; z: number }) => [...this.fronts.values()].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 0.6) || this.kids.some((o) => o !== k && !o.walking && !o.hidden && o.area === k.area && o.distance(p) < 0.55);
+    for (const far of [1.75, 2.4, 3.05, 3.7, 1.2]) for (const turn of [0, 0.4, -0.4, 0.8, -0.8, 1.5, -1.5, 2.2, -2.2, 3]) {
+      if (far > 2 && Math.abs(turn) > 0.5) continue;
+      const a = d.yaw + turn, p = { x: d.x + Math.sin(a) * far, z: d.z + Math.cos(a) * far };
+      if (!k.area.grid.free(p.x, p.z) || taken(p)) continue;
+      this.fronts.set(k, p);
+      return { ...p, yaw: 0 };
+    }
+    return this.near(k, k, 0.4);
+  }
   claim(k: Kid, kind: SpotKind, prefer?: number): Place {
+    if (kind === 'front') { k.area.spots.release(k.id); return this.front(k); }
     if (!k.area.spots.has(kind)) return { x: k.x, z: k.z };
     return k.area.spots.claim(kind, k, prefer);
   }
@@ -241,6 +278,22 @@ export class Game {
     k.body.held.add(o);
     this.holding.set(k, o);
   }
+  private ropes = new Map<Kid, THREE.Object3D>();
+  /** 줄넘기 줄 */
+  rope(k: Kid, on: boolean) {
+    this.ropes.get(k)?.removeFromParent();
+    this.ropes.delete(k);
+    if (!on) return;
+    const o = new THREE.Mesh(Game.loop, new THREE.MeshStandardMaterial({ color: ['#ff5f8f', '#5aa9e6', '#ffc94d', '#7cc47f'][k.id % 4], roughness: 0.5 }));
+    o.position.set(0, 0.58, 0.05);
+    k.body.root.add(o);
+    this.ropes.set(k, o);
+  }
+  private static loop = (() => {
+    // 두 손에서 발밑까지 늘어진 줄
+    const pts = Array.from({ length: 17 }, (_, i) => { const u = (i / 16) * 2 - 1; return new THREE.Vector3(u * 0.33, -0.6 * Math.max(0, Math.cos((u * Math.PI) / 2)) ** 0.6, 0); });
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, 0.011, 6);
+  })();
   private fading: { o: THREE.Object3D; t: number; secs: number }[] = [];
   fadeProp(o: THREE.Object3D, secs: number) { this.fading.push({ o, t: 0, secs }); }
   private floating: { o: THREE.Object3D; t: number; k: Kid; dx: number }[] = [];
@@ -267,48 +320,37 @@ export class Game {
   unfreeze() { if (!this.frozen) return; this.frozen = false; this.sound.resume(); this.sound.effect('pop'); }
 
   // ── 장소 옮기기 ──
-  private traveling = false;
-  travel(to: 'in' | 'out', then?: () => void) {
-    if (this.traveling) return;
-    this.traveling = true;
+  readonly travel = new Travel(this);
+  get area(): Area { return { in: this.room, out: this.yard, cafe: this.cafe, gym: this.gym, stairs: this.stairs }[this.place]; }
+  /** 하던 놀이와 돌발상황을 모두 접는다. */
+  settle() {
     this.events.clear();
+    this.activity?.finish(false);
     this.dance.stop();
     this.unfreeze();
     this.slider = null;
+    this.echo = false;
     this.day.set('free');
-    this.director.wide();
-    this.kids.forEach((k, i) => { this.hold(k, null); k.order([{ go: () => this.claim(k, 'door'), run: true, face: 'joy' }, { anim: 'wave', secs: 20, face: 'joy' }], 'order', i * 0.04); });
-    this.later(2.2, () => this.curtain(() => {
-      this.place = to;
-      const area = to === 'in' ? this.room : this.yard;
-      this.kids.forEach((k, i) => {
-        k.interrupt();
-        const x = to === 'in' ? -6 + (i % 3) * 0.5 : 5.9 - (i % 3) * 0.5;
-        const z = to === 'in' ? -2.9 + Math.floor(i / 3) * 0.55 : 2.3 + Math.floor(i / 3) * 0.55 - 0.6;
-        k.enter(area, x, Math.min(4.6, z));
-        k.yaw = to === 'in' ? 1.2 : -1.2;
-        k.order([{ go: () => this.wander(k), run: true, face: 'joy' }], 'idle', i * 0.08);
-      });
-      this.showPlace();
-      this.traveling = false;
-      then?.();
-    }));
+    this.kids.forEach((k) => { this.hold(k, null); this.dance.leave(k); });
   }
-  private showPlace() {
-    this.room.group.visible = this.place === 'in';
-    this.yard.group.visible = this.place === 'out';
-    this.director.jump(this.place === 'in' ? 0 : this.yard.ox);
+  begin(make: () => Activity) { this.activity?.finish(false); this.activity = make(); }
+  show(place: PlaceId | 'stairs') {
+    this.place = place;
+    for (const a of [this.room, this.yard, this.cafe, this.gym, this.stairs]) a.group.visible = a === this.area;
+    this.director.enter(this.area);
+    this.fronts.clear();
     this.light(this.day.phase === 'nap' ? 'night' : this.day.phase === 'leave' ? 'evening' : 'day');
   }
   curtain(mid: () => void) { this.sound.effect('swish'); this.ui.curtain(mid); }
   light(mode: 'day' | 'night' | 'evening') {
-    const out = this.place === 'out';
+    const out = this.place === 'out', off = this.dark && !out;
     const w = this.wantLight;
-    w.hemi = mode === 'night' ? 0.62 : out ? 2.0 : mode === 'evening' ? 1.45 : 1.75;
-    w.sun = mode === 'night' ? 0.4 : out ? 2.9 : mode === 'evening' ? 2.2 : 2.3;
-    w.color.set(mode === 'night' ? '#a8b8ff' : mode === 'evening' ? '#ffb878' : '#fff1d6');
+    w.hemi = off ? 0.42 : mode === 'night' ? 0.62 : out ? 2.0 : mode === 'evening' ? 1.45 : 1.75;
+    w.sun = off ? 0.25 : mode === 'night' ? 0.4 : out ? 2.9 : mode === 'evening' ? 2.2 : 2.3;
+    w.color.set(off || mode === 'night' ? '#a8b8ff' : mode === 'evening' ? '#ffb878' : '#fff1d6');
     w.bg.set(out ? '#d8f1ff' : mode === 'night' ? '#4a5078' : '#ffe9cf');
     this.room.setSky(mode === 'day' ? this.weather : mode);
+    this.gym.setSky(mode === 'day' ? this.weather : mode);
   }
   private weather: Sky = 'day';
   setWeather(s: Sky) { this.weather = s; this.room.setSky(s); this.later(70, () => { this.weather = 'day'; this.room.setSky('day'); }); }
@@ -351,7 +393,7 @@ export class Game {
   }
   openWardrobe(k?: Kid) {
     const open = () => { const kid = k ?? this.recent()?.[0] ?? this.kids.find((o) => !o.hidden) ?? this.kids[0]; this.ui.openWardrobe(kid); };
-    if (this.place === 'out') this.travel('in', open); else open();
+    this.travel.go('in', open);
   }
 
   // ── 매 프레임 ──
@@ -362,34 +404,36 @@ export class Game {
     for (const t of [...this.timers]) { t.left -= dt; if (t.left <= 0) { this.timers.splice(this.timers.indexOf(t), 1); t.run(); } }
     this.sound.update();
     this.day.update(dt);
+    this.travel.update(dt);
     this.day.checkGone(dt);
-    if (!this.frozen) this.events.update(dt);
+    if (!this.frozen) { this.events.update(dt); this.activity?.update(dt); this.chatter(dt); }
+    if (this.place === 'cafe') this.cafe.update(dt);
     updateMimic(this, dt);
     // 앞사람을 먼저 움직여야 따라 하는 아이가 밀리지 않는다.
     for (const k of this.kids) k.update(dt, this.kids);
     this.rescueToys();
     if (this.afterTidy && this.toysLeft() === 0 && this.kids.every((k) => k.doing !== 'order' || k.animName === 'sit')) { this.afterTidy = false; if (this.day.phase === 'free') this.day.set('meeting'); }
-    this.director.dancing = this.dance.on && !this.dance.solo;
-    this.director.sleeping = this.day.phase === 'nap';
-    this.director.update(dt);
+    this.director.update(dt, this.kids);
     // 카메라 바로 앞을 지나는 아이가 화면을 가리지 않게 한다.
     const cam = this.director.camera.position;
-    for (const k of this.kids) if (!k.hidden) k.body.root.visible = Math.hypot(k.x + k.area.ox - cam.x, k.z - cam.z) > 1.15;
+    for (const k of this.kids) if (!k.hidden) k.body.root.visible = Math.hypot(k.x + k.area.ox - cam.x, k.z - cam.z) > 0.42;
+    this.ropes.forEach((o, k) => { o.rotation.x = -k.t * 7 - Math.PI / 2; });
     this.effects(dt);
   }
   private effects(dt: number) {
     const k = 1 - Math.exp(-1.8 * dt);
     const w = this.wantLight;
-    this.hemi.intensity += (w.hemi - (this.dance.on && this.place === 'in' ? 0.55 : 0) - this.hemi.intensity) * k;
-    this.sun.intensity += (w.sun - (this.dance.on && this.place === 'in' ? 0.7 : 0) - this.sun.intensity) * k;
+    this.hemi.intensity += (w.hemi - (this.dance.on && this.place !== 'out' ? 0.55 : 0) - this.hemi.intensity) * k;
+    this.sun.intensity += (w.sun - (this.dance.on && this.place !== 'out' ? 0.7 : 0) - this.sun.intensity) * k;
     this.sun.color.lerp(w.color, k);
     this.bg.lerp(w.bg, k);
-    const ox = this.place === 'in' ? 0 : this.yard.ox;
+    const ox = this.area.ox;
     this.sun.position.set(ox + 4.5, 10, 7.5);
     this.sun.target.position.set(ox, 0, -0.6);
     // 색색의 불빛
     const { disco, toiletDoor, outDoor } = this.room;
-    disco.visible = this.dance.on && this.place === 'in';
+    if (disco.parent !== this.area.group) this.area.group.add(disco);
+    disco.visible = this.dance.on && this.place !== 'out';
     if (disco.visible) {
       const b = this.sound.beat;
       disco.children.forEach((s, i) => {
@@ -399,8 +443,8 @@ export class Game {
       });
     }
     toiletDoor.rotation.y += ((this.doorOpen ? -1.2 : 0) - toiletDoor.rotation.y) * Math.min(1, dt * 8);
-    const leaving = this.traveling || this.day.phase === 'leave' || (this.day.phase === 'arrive' && this.day.t < 8);
-    outDoor.rotation.y += ((leaving ? 1.3 : 0) - outDoor.rotation.y) * Math.min(1, dt * 5);
+    const leaving = this.travel.on || this.day.phase === 'leave' || (this.day.phase === 'arrive' && this.day.t < 8);
+    for (const d of [outDoor, this.cafe.door, this.gym.door]) d.rotation.y += ((leaving ? 1.3 : 0) - d.rotation.y) * Math.min(1, dt * 5);
     for (const f of [...this.floating]) {
       f.t += dt;
       f.o.visible = f.t > 0;
@@ -421,5 +465,13 @@ export class Game {
       if (f.t > f.secs) { f.o.removeFromParent(); this.fading.splice(this.fading.indexOf(f), 1); }
     }
   }
-  area(): Area { return this.place === 'in' ? this.room : this.yard; }
+  /** 놀다가 가끔 혼잣말을 한다. */
+  private chatAt = 18;
+  private chatter(dt: number) {
+    if (this.day.phase !== 'free' || this.travel.on || this.activity || this.dance.on || this.events.live.length || this.speaker.busy) return;
+    if ((this.chatAt -= dt) > 0) return;
+    this.chatAt = 16 + Math.random() * 16;
+    const k = this.kids.filter((o) => !o.busy && !o.hidden)[Math.floor(Math.random() * this.kids.length)];
+    if (k) this.say(k, '혼잣말');
+  }
 }

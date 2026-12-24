@@ -62,7 +62,7 @@ export class Dance {
     // 여럿이면 가끔 다 같이 둥글게 돌거나 기차놀이를 한다.
     if (!this.called && n >= 4 && block % 5 === 3) move = block % 2 ? 'circle' : 'train';
     const home = kid.homeSpot ?? { x: kid.x, z: kid.z };
-    let x = home.x, z = home.z, yaw = 0;
+    let x = home.x, z = home.z, yaw: number | undefined;
     if (move === 'circle' || move === 'train') {
       const i = this.dancers.indexOf(kid);
       const gap = move === 'circle' ? 0.78 : 0.62;

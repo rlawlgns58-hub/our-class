@@ -10,8 +10,10 @@ const BRIGHT = ['#f0785a', '#ffc94d', '#5aa9e6', '#7cc47f', '#b79be8'];
 export class Playground implements Area {
   readonly group = new THREE.Group();
   readonly ox = 60;
-  readonly grid = new Grid(-7, -6, 14, 11.2);
+  readonly grid = new Grid(-7.4, -6, 14.8, 15.4);
   readonly spots = new Spots();
+  readonly stand = { x: 0, z: 6.4, yaw: Math.PI };
+  readonly bounds = { x0: -7.4, x1: 7.4, z0: -5.8, z1: 9.4 };
   readonly swings: THREE.Group[] = [];
   private sky: THREE.Mesh;
 
@@ -39,7 +41,7 @@ export class Playground implements Area {
     // 울타리와 나무
     for (let i = 0; i < 40; i++) m.box(0.2, 0.85, 0.06, i % 2 ? '#ffffff' : BRIGHT[(i >> 1) % 5], [-7.8 + i * 0.4, 0.42, -6.5], 0.03);
     for (const y of [0.3, 0.62]) m.box(16, 0.07, 0.05, '#ffffff', [0, y, -6.55], 0.02);
-    for (const s of [-1, 1]) for (let i = 0; i < 14; i++) m.box(0.06, 0.85, 0.2, i % 2 ? '#ffffff' : BRIGHT[(i >> 1) % 5], [s * 7.9, 0.42, -6.2 + i * 0.5], 0.03);
+    for (const s of [-1, 1]) for (let i = 0; i < 33; i++) m.box(0.06, 0.85, 0.2, i % 2 ? '#ffffff' : BRIGHT[(i >> 1) % 5], [s * 7.9, 0.42, -6.2 + i * 0.5], 0.03);
     for (const [x, z, s] of [[-6.4, -7.6, 1.25], [-2.4, -8.2, 1], [3, -8, 1.15], [7, -7.6, 1.35], [-9.4, -3, 1.2], [9.4, -2, 1.2]]) {
       m.put(tube(0.16 * s, 0.22 * s, 1.5 * s, 14), '#a97448', [x, 0.75 * s, z]);
       for (const [a, b, c, r] of [[0, 2.2, 0, 0.95], [0.6, 1.8, 0.2, 0.65], [-0.6, 1.85, 0.1, 0.68], [0.1, 1.85, 0.55, 0.62]]) m.put(ball(20), c > 0.3 ? '#8ace7e' : '#74bf6c', [x + a * s, b * s, z + c * s], { scale: r * s });
@@ -50,6 +52,11 @@ export class Playground implements Area {
       if (Math.abs(x) < 4.8 && z > -5) continue;
       m.put(tube(0.012, 0.012, 0.16, 6), '#5fa35a', [x, 0.08, z]).put(ball(10), BRIGHT[i % 5], [x, 0.18, z], { scale: [0.055, 0.035, 0.055] }).put(ball(8), '#fff3b8', [x, 0.2, z], { scale: 0.022 });
     }
+
+    // 선생님 뒤쪽 울타리와 덤불
+    for (let i = 0; i < 40; i++) m.box(0.2, 0.85, 0.06, i % 2 ? '#ffffff' : BRIGHT[(i >> 1) % 5], [-7.8 + i * 0.4, 0.42, 10.1], 0.03);
+    for (let i = 0; i < 9; i++) m.put(ball(16), i % 2 ? '#74bf6c' : '#8ace7e', [-8 + i * 2, 0.5, 11.2 + (i % 3) * 0.4], { scale: [1.2, 0.9 + (i % 2) * 0.4, 0.9] });
+    for (const [x, z] of [[-6.6, -5.2], [6.7, -5.2], [-6.9, 0.2], [7, 0.2], [-3.2, -5.4], [3.1, -5.4], [-6.8, 4.6], [-5.4, -5.3], [5.0, -5.2], [6.9, -2.2], [-7, -2], [1.9, -5.5]]) spots.add('hide', { x, z, yaw: 0 });
 
     // 미끄럼틀
     const sx = -4.4, sz = -3.6;
@@ -95,7 +102,7 @@ export class Playground implements Area {
       const c = Math.ceil(i / 2) * (i % 2 ? 1 : -1) + (n % 2 ? 0 : -0.5); // 가운데부터
       const a = Math.PI + (c / n) * 2.4;
       const x = Math.sin(a) * r, z = 2.7 + Math.cos(a) * r * 0.86;
-      spots.add('mat', { x, z, yaw: Math.atan2(-x * 0.55, 4.8 - z) });
+      spots.add('mat', { x, z, yaw: 0 });
     }
     for (const [z, n] of [[1.9, 5], [0.75, 6], [2.95, 4], [-0.35, 7], [3.8, 2]]) {
       const xs = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * 1.2).sort((a, b) => Math.abs(a) - Math.abs(b));

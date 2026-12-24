@@ -40,6 +40,8 @@ export interface KidWorld {
   frozen(): boolean;
   /** 선생님(카메라) 위치. 아이가 있는 장소 기준 */
   teacher(k: Kid): THREE.Vector3;
+  /** 아이가 선 곳에서 선생님을 보는 방향 */
+  facing(k: Kid): number;
   speak(k: Kid, line: Line): void;
   step(k: Kid): void;
 }
@@ -170,6 +172,13 @@ export class Kid {
     if (!this.path) this.arrive();
   }
   private target: Place | null = null;
+  private facing = 0;
+  /** 선생님이 조금 움직일 때마다 돌지는 않고, 많이 비켜서면 몸을 돌린다. */
+  private faceTeacher() {
+    const to = this.world.facing(this);
+    if (Math.abs(turn(this.facing, to)) > 0.3) this.facing = to;
+    return this.facing;
+  }
   /** 자리가 정해 준 방향 */
   private placeYaw: number | undefined;
   private started = false;
@@ -214,7 +223,7 @@ export class Kid {
     if (this.path && s) {
       const speed = (s.run ? 2.7 : 1.35) * (0.88 + this.nature.active * 0.3);
       this.walk(dt, speed, others);
-      anim = s.anim === 'carry' ? 'carry' : s.run ? 'run' : 'walk';
+      anim = s.anim === 'carry' || s.anim === 'coverMouth' ? s.anim : s.run ? 'run' : 'walk';
       this.walkT += dt * speed * (s.run ? 5.2 : 7.4);
       animT = this.walkT;
       quick = 18;
@@ -226,6 +235,8 @@ export class Kid {
       animT = this.t;
       face = s.face ?? this.mood;
       wantYaw = s.yaw ?? this.placeYaw ?? (this.doing === 'order' ? 0 : this.yaw);
+      // 0은 "선생님을 보고"라는 뜻이다. 선생님이 걸어 다니면 그쪽으로 몸을 돌린다.
+      if (wantYaw === 0 && (s.yaw === 0 || !this.target?.seat)) wantYaw = this.faceTeacher();
       if (s.ride) {
         const r = s.ride(this.t, this);
         if (r.x !== undefined) this.x = r.x;
@@ -315,6 +326,10 @@ export class Kid {
         px += (ox / od) * f * 0.9 + dz * side * f * 1.2;
         pz += (oz / od) * f * 0.9 - dx * side * f * 1.2;
       }
+      // 선생님 앞은 비켜 지나간다.
+      const t = this.world.teacher(this);
+      const ox = this.x - t.x, oz = this.z - t.z, od = Math.hypot(ox, oz) || 0.01;
+      if (od < 0.9) { const f = (0.9 - od) / 0.9, side = ox * dz - oz * dx >= 0 ? 1 : -1; px += (ox / od) * f + dz * side * f * 1.4; pz += (oz / od) * f - dx * side * f * 1.4; }
     }
     let vx = dx + px, vz = dz + pz;
     const v = Math.hypot(vx, vz) || 1;
@@ -324,6 +339,8 @@ export class Kid {
     if (inSeat || this.area.grid.free(nx, nz) || !this.area.grid.free(this.x, this.z)) { this.x = nx; this.z = nz; }
     else { this.x += dx * move; this.z += dz * move; }
     const after = Math.hypot(tx - this.x, tz - this.z);
+    // 무대처럼 높은 자리는 마지막 걸음에 올라선다.
+    if (inSeat && this.target!.y) this.y = this.target!.y * Math.max(0, 1 - after / 0.5);
     this.stuck = after > d - move * 0.35 ? this.stuck + dt : Math.max(0, this.stuck - dt * 0.4);
     this.heading = Math.atan2(vx, vz);
   }

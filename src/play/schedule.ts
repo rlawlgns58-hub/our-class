@@ -1,7 +1,7 @@
 // 하루 일과. 시간이 아니라 선생님 말로 넘어간다.
 import type { Game } from './game';
 
-export type Phase = 'arrive' | 'meeting' | 'free' | 'snack' | 'nap' | 'leave';
+export type Phase = 'arrive' | 'meeting' | 'free' | 'snack' | 'lunch' | 'nap' | 'leave';
 export class Day {
   phase: Phase = 'arrive';
   t = 0;
@@ -15,6 +15,7 @@ export class Day {
     this.g.room.tableware.visible = p === 'snack';
     this.g.room.beds.visible = p === 'nap';
     if (p !== 'free' && p !== 'meeting') this.g.events.clear();
+    this.g.dark = false;
     this.g.light(p === 'nap' ? 'night' : p === 'leave' ? 'evening' : 'day');
   }
   update(dt: number) {
@@ -29,7 +30,7 @@ export class Day {
   arrive() {
     const { g } = this;
     this.set('arrive');
-    g.place = 'in';
+    g.show('in');
     g.kids.forEach((k, i) => {
       k.interrupt();
       k.enter(g.room, -6.35, -3 + (i % 2) * 0.3);

@@ -1,6 +1,6 @@
 // 손에 들거나 바닥에 놓는 작은 소품
 import * as THREE from 'three';
-import { ball, Mason, painting, shape, tube } from './mason';
+import { ball, Mason, painting, ring, shape, tube } from './mason';
 
 const mesh = (m: Mason) => m.mesh();
 export const PROPS = {
@@ -8,6 +8,18 @@ export const PROPS = {
   cup: () => mesh(new Mason().put(tube(0.036, 0.028, 0.08), '#5aa9e6', [0, 0.01, 0.03])),
   brush: () => mesh(new Mason().put(tube(0.008, 0.008, 0.14, 8), '#7cc47f', [0, 0, 0.06], { rot: [Math.PI / 2, 0, 0] }).box(0.018, 0.024, 0.04, '#ffffff', [0, 0.012, 0.12], 0.004)),
   spoon: () => mesh(new Mason().put(tube(0.007, 0.007, 0.12, 8), '#c4ced8', [0, 0, 0.05], { rot: [Math.PI / 2, 0, 0] }).put(ball(10), '#c4ced8', [0, 0, 0.12], { scale: [0.02, 0.01, 0.028] })),
+  tray: () => mesh(new Mason().box(0.38, 0.02, 0.27, '#d3dce4', [0.12, 0.02, 0.08], 0.01)),
+  trayFull: () => {
+    const g = new Mason().box(0.44, 0.022, 0.32, '#d3dce4', [0, 0.011, 0], 0.012);
+    const cup = (x: number, z: number, r: number, c: string) => g.put(tube(r, r * 0.85, 0.02, 18), '#eef3f6', [x, 0.03, z]).put(tube(r * 0.85, r * 0.85, 0.014, 18), c, [x, 0.04, z]);
+    cup(-0.12, 0.07, 0.075, '#fffef8'); cup(0.12, 0.07, 0.075, '#e9b45c'); cup(-0.14, -0.08, 0.055, '#e4573d'); cup(0, -0.08, 0.055, '#d2683c'); cup(0.14, -0.08, 0.055, '#fff0c4');
+    for (let i = 0; i < 6; i++) g.put(ball(8), '#ffffff', [-0.12 + Math.sin(i) * 0.035, 0.055, 0.07 + Math.cos(i) * 0.035], { scale: [0.035, 0.022, 0.035] });
+    for (let i = 0; i < 3; i++) g.put(ball(8), '#8a4a2a', [Math.sin(i * 2.1) * 0.025, 0.055, -0.08 + Math.cos(i * 2.1) * 0.025], { scale: 0.022 }).put(ball(8), '#ef4b56', [0.14 + Math.sin(i * 2.1) * 0.025, 0.055, -0.08 + Math.cos(i * 2.1) * 0.025], { scale: 0.02 });
+    return mesh(g);
+  },
+  ball: (c = '#f0785a') => mesh(new Mason().put(ball(22), c, [0, 0, 0], { scale: 0.14 }).put(ring(0.137, 0.01), '#ffffff', [0, 0, 0]).put(ring(0.137, 0.01), '#ffffff', [0, 0, 0], { rot: [Math.PI / 2, 0, 0] })),
+  craft: () => mesh(new Mason().box(0.2, 0.14, 0.012, '#fff4c9', [0.09, 0.05, 0.08], 0.005, [-0.5, 0, 0]).put(ball(10), '#f0785a', [0.09, 0.07, 0.095], { scale: [0.035, 0.035, 0.008] }).put(ball(8), '#ffd23e', [0.09, 0.07, 0.102], { scale: 0.012 })),
+  can: () => mesh(new Mason().put(tube(0.055, 0.06, 0.1), '#5aa9e6', [0, 0, 0.05]).put(tube(0.012, 0.012, 0.13, 8), '#5aa9e6', [0, 0.02, 0.14], { rot: [0.9, 0, 0] })),
   bookOpen: () => { const g = new Mason(); for (const s of [1, -1]) g.box(0.15, 0.012, 0.2, '#ffffff', [s * 0.074 + 0.09, 0.03, 0.05], 0.004, [0, 0, s * 0.18]).box(0.16, 0.008, 0.21, '#f0785a', [s * 0.076 + 0.09, 0.02, 0.05], 0.003, [0, 0, s * 0.18]); return mesh(g); },
   drawing: () => {
     const map = painting(128, 160, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 160); c.fillStyle = '#ffd23e'; c.beginPath(); c.arc(64, 62, 28, 0, 7); c.fill(); c.strokeStyle = '#f0785a'; c.lineWidth = 7; c.lineCap = 'round'; for (let i = 0; i < 10; i++) { const a = i * 0.628; c.beginPath(); c.moveTo(64 + Math.cos(a) * 36, 62 + Math.sin(a) * 36); c.lineTo(64 + Math.cos(a) * 47, 62 + Math.sin(a) * 47); c.stroke(); } c.fillStyle = '#7cc47f'; c.fillRect(0, 126, 128, 34); c.strokeStyle = '#33241f'; c.lineWidth = 4; c.beginPath(); c.arc(64, 64, 12, 0.3, 2.8); c.stroke(); });

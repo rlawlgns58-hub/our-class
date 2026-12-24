@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { DebugPanel } from './debug/debug-panel';
 import type { Kid } from './kids/kid';
-import { ACTIONS } from './play/actions';
+import { ACTIONS, type PlaceId } from './play/actions';
 import { Game } from './play/game';
 import { el, icon } from './settings/dom';
 import { loadOptions, saveOptions } from './settings/options';
@@ -38,7 +38,9 @@ async function boot() {
 
   const found = await firstRoster();
   const curtainEl = el('div', { class: 'curtain' });
-  document.body.append(curtainEl);
+  const eyelids = el('div', { class: 'eyelids' }, el('i'), el('i'));
+  const flashEl = el('div', { class: 'flash' });
+  document.body.append(eyelids, flashEl, curtainEl);
   let wardrobe: WardrobeUi;
   const game = new Game(structuredClone(found ?? SAMPLE), {
     curtain(mid) {
@@ -47,6 +49,8 @@ async function boot() {
     },
     openWardrobe(k) { wardrobe.open(k); },
     saveLook(k) { keepLook(k); },
+    eyes(shut) { eyelids.classList.toggle('shut', shut); },
+    flash() { flashEl.classList.remove('go'); void flashEl.offsetWidth; flashEl.classList.add('go'); },
   });
   const pmrem = new THREE.PMREMGenerator(renderer);
   game.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -87,23 +91,73 @@ async function boot() {
 
   let picTimer = 0;
   const hidePics = () => { pics.replaceChildren(); pics.classList.remove('open'); };
+  const PLACES: [string, string, PlaceId][] = [['inside', '교실로 가자', 'in'], ['lunch', '밥 먹으러 가자', 'cafe'], ['hoop', '강당 가자', 'gym'], ['out', '밖에 나가자', 'out']];
+  const busy = (list: [string, string][]): [string, string][] => (game.dance.on || game.activity ? [['close', '그만'], ...list] : list);
+  /** 장소마다 많이 하는 일 */
+  const HERE: Record<PlaceId | 'stairs', () => [string, string][]> = {
+    in: () => busy([['sit', '매트에 모여'], ['line', '한 줄로 서'], ['play', '놀아'], ['tidy', '정리해'], ['dance', '춤춰'], ['hide', '숨바꼭질 하자'], ['snack', '간식 먹어'], ['nap', game.day.phase === 'nap' ? '일어나' : '낮잠 자']]),
+    cafe: () => (game.day.phase === 'lunch' ? [['more', '더 먹을 사람'], ['tray', '식판 정리해']] : busy([['lunch', '밥 먹자'], ['line', '한 줄로 서']])),
+    gym: () => busy([['sit', '모여 앉아'], ['line', '한 줄로 서'], ['gym', '체조하자'], ['ball', '공놀이 하자'], ['vault', '장애물 넘기 하자'], ['parachute', '낙하산 놀이 하자'], ['rope', '줄다리기 하자'], ['run', '잡기 놀이 하자'], ['hide', '숨바꼭질 하자']]),
+    out: () => busy([['sit', '모여 앉아'], ['slide', '미끄럼틀 타'], ['play', '놀아'], ['ball', '공놀이 하자'], ['run', '잡기 놀이 하자'], ['hide', '숨바꼭질 하자']]),
+    stairs: () => [],
+  };
   /** 부른 아이 옆에 뜨는 그림 단추 */
   const showPics = (kid: Kid | null) => {
     clearTimeout(picTimer);
     const who = kid ? kid.name : '얘들아';
     const list: [string, string][] = kid
       ? [['sit', '앉아'], ['play', '놀아'], ['tidy', '정리해'], ['come', '이리 와'], ['dance', '춤춰'], ['splits', '다리 찢어'], ['suit', '옷 입히기 하자']]
-      : [['sit', '매트에 모여'], ['play', '놀아'], ['tidy', '정리해'], ['dance', game.dance.on ? '그만' : '춤춰'], [game.place === 'in' ? 'out' : 'inside', game.place === 'in' ? '밖에 나가자' : '교실로 들어가자'], ['snack', '간식 먹어'], ['nap', game.day.phase === 'nap' ? '일어나' : '낮잠 자']];
-    pics.replaceChildren(...list.map(([i, say]) => el('button', { 'aria-label': say, onclick: () => { hidePics(); panel.show(game.hearText(`${who} ${say}`)); } }, icon(i === 'dance' && say === '그만' ? 'close' : i))));
+      : [...HERE[game.place](), ...PLACES.filter(([, , p]) => p !== game.place).map(([i, s]): [string, string] => [i, s])];
+    pics.replaceChildren(...list.map(([i, say]) => el('button', { 'aria-label': say, onclick: () => { hidePics(); panel.show(game.hearText(`${who} ${say}`)); } }, icon(say === '그만' ? 'close' : i))));
+    pics.classList.toggle('many', !kid);
     pics.classList.add('open');
     picTimer = window.setTimeout(hidePics, 9000);
   };
   bell.onclick = () => { game.sound.effect('bell'); game.kids.forEach((k) => { k.attention = 4; }); game.director.wide(); showPics(null); };
   closet.onclick = () => { hidePics(); game.openWardrobe(); };
 
+  // ── 걸어 다니기 ──
+  const { director } = game;
+  /** 글자 칸에서도 위아래 화살표로 걷고, 칸이 비었으면 좌우 화살표로 돈다. */
+  const forWalking = (e: KeyboardEvent) => {
+    if (game.paused || wardrobe.isOpen || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
+    const t = e.target;
+    if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return t.id === 'say' && (/^Arrow(Up|Down)$/.test(e.code) || (/^Arrow/.test(e.code) && !(t as HTMLInputElement).value));
+    return !document.querySelector('.sheet');
+  };
+  addEventListener('keydown', (e) => { if (forWalking(e) && director.key(e.code, true)) { e.preventDefault(); hidePics(); } });
+  addEventListener('keyup', (e) => { director.key(e.code, false); });
+  addEventListener('blur', () => director.letGo());
+  const pad = el('div', { class: 'pad' });
+  for (const [name, label, go, turn] of [['up', '앞으로 걷기', 1, 0], ['left', '왼쪽 보기', 0, 1], ['right', '오른쪽 보기', 0, -1], ['down', '뒤로 걷기', -1, 0]] as const) {
+    const b = el('button', { class: name, 'aria-label': label }, icon('arrow'));
+    const set = (on: number) => { if (go) director.pad.go = go * on; else director.pad.turn = turn * on * 0.7; };
+    b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); set(1); };
+    b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => set(0);
+    b.oncontextmenu = (e) => e.preventDefault();
+    pad.append(b);
+  }
+  hud.append(pad);
+  const touch = matchMedia('(pointer: coarse)');
+  const showPad = () => document.body.classList.toggle('touch', touch.matches);
+  touch.addEventListener('change', showPad);
+  showPad();
+  let drag: { id: number; x: number; y: number; far: number } | null = null;
+  canvas.addEventListener('pointerdown', (e) => { (document.activeElement as HTMLElement | null)?.blur(); if (!drag) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }; canvas.setPointerCapture(e.pointerId); } });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag || drag.id !== e.pointerId || wardrobe.isOpen) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.far += Math.hypot(dx, dy);
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (drag.far > 8) director.drag(dx, dy);
+  });
+  canvas.addEventListener('pointercancel', () => { drag = null; });
+
   const ray = new THREE.Raycaster();
   canvas.addEventListener('pointerup', (e) => {
-    if (wardrobe.isOpen) return;
+    const looked = !drag || drag.id !== e.pointerId || drag.far > 8;
+    if (drag?.id === e.pointerId) drag = null;
+    if (wardrobe.isOpen || looked) return;
     ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), game.director.camera);
     // 작은 손가락도 누르기 쉽게 몸보다 넉넉한 공으로 판정한다.
     const at = new THREE.Vector3();
@@ -166,7 +220,7 @@ async function boot() {
   };
   if (!new URLSearchParams(location.search).has('step')) renderer.setAnimationLoop(frame);
   Object.assign(window, { tick: (secs: number, draw = true) => { for (let t = 0; t < secs; t += 1 / 30) game.update(1 / 30); if (draw) renderer.render(game.scene, game.director.camera); } });
-  document.addEventListener('visibilitychange', () => { last = performance.now(); if (document.hidden) { void game.sound.ctx?.suspend(); ear.stop(); } else { void game.sound.ctx?.resume(); if (earOn) ear.start(); } });
+  document.addEventListener('visibilitychange', () => { director.letGo(); last = performance.now(); if (document.hidden) { void game.sound.ctx?.suspend(); ear.stop(); } else { void game.sound.ctx?.resume(); if (earOn) ear.start(); } });
 
   // ── 시작 ──
   game.paused = true;
@@ -212,6 +266,7 @@ async function boot() {
       el('h3', {}, '우리 반 친구'), el('p', { class: 'dim' }, `성을 빼고 이름만 넣어요. 이름 옆에서 성별을 고르면 목소리가 달라져요. 이 브라우저에만 저장돼요. ${count}`),
       names, el('div', { class: 'row' }, rosterPicker((r) => { draft = r; names.value = ''; showList(); note.textContent = `친구 ${r.friends.length}명을 불러왔어요.`; }, (t) => { note.textContent = t; })), note, list,
       el('h3', {}, '마이크'), el('p', { class: 'dim' }, '크롬은 말소리를 브라우저 회사 서버로 보내 글자로 바꿔요. 이 놀이는 녹음을 저장하지 않아요. 마이크 단추를 켤 때만 들어요.'),
+      el('h3', {}, '움직이기'), el('p', { class: 'dim' }, '선생님 눈으로 아이들을 봐요. 화살표 키로 걷고 돌아요. W A S D 키로도 걸을 수 있고, 화면을 끌면 둘러봐요. 휴대폰과 태블릿에는 화살표 단추가 나와요.'),
       el('label', { class: 'check' }, typing, '글자로 말하는 칸 보이기'),
       el('button', { class: 'main', onclick: () => {
         if (draft) use(draft);

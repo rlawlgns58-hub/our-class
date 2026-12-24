@@ -3,7 +3,8 @@ import type { Place } from '../kids/kid';
 
 export type SpotKind =
   | 'mat' | 'chair' | 'blocks' | 'house' | 'book' | 'art' | 'sink' | 'toilet' | 'front' | 'line' | 'nap' | 'dance' | 'mirror' | 'basket' | 'window' | 'door'
-  | 'slide' | 'swing' | 'sand' | 'locker';
+  | 'slide' | 'swing' | 'sand' | 'locker'
+  | 'water' | 'return' | 'hide' | 'stage' | 'flower';
 
 export class Spots {
   private spots: { kind: SpotKind; place: Place; owner: number | null }[] = [];
@@ -30,6 +31,8 @@ export class Spots {
     const a = kid.id * 2.4;
     return { x: base.x + Math.cos(a) * 0.8, z: base.z + Math.abs(Math.sin(a)) * 0.8 + 0.3, yaw: base.yaw };
   }
+  /** 차지하지 않고 몇 번째 자리인지만 본다. */
+  at(kind: SpotKind, n: number): Place { const list = this.spots.filter((s) => s.kind === kind); return list[n % list.length].place; }
   has(kind: SpotKind) { return this.spots.some((s) => s.kind === kind); }
   room(kind: SpotKind) { return this.spots.some((s) => s.kind === kind && s.owner === null); }
   release(id: number) { for (const s of this.spots) if (s.owner === id) s.owner = null; }

@@ -1,5 +1,6 @@
 // 교실. 선생님은 앞쪽(+z)에 서서 아이들을 본다.
 import * as THREE from 'three';
+import { flat, shell, WOOD, woodFloor } from './interior';
 import { ball, Mason, painting, pill, ring, shape, tube } from './mason';
 import { Grid } from './pathfinding';
 import { Spots } from './spots';
@@ -10,11 +11,15 @@ export interface Area {
   ox: number;
   grid: Grid;
   spots: Spots;
+  /** 선생님이 처음 서는 곳과 걸어 다닐 수 있는 네모 */
+  stand: { x: number; z: number; yaw: number };
+  bounds: { x0: number; x1: number; z0: number; z1: number };
+  /** 바닥이 평평하지 않은 곳(계단)의 높이 */
+  floorAt?(x: number): number;
 }
 export interface Toy { mesh: THREE.Mesh; x: number; z: number; out: boolean }
 export type Sky = 'day' | 'rain' | 'snow' | 'evening' | 'night';
 
-export const WOOD = '#ecc793';
 const CREAM = '#fff3dd';
 const MINT = '#a9d8c8';
 const CORAL = '#f0785a';
@@ -24,11 +29,6 @@ const LEAF = '#7cc47f';
 const LILAC = '#b79be8';
 const BRIGHT = [CORAL, YELLOW, BLUE, LEAF, LILAC];
 
-const flat = (w: number, h: number, map: THREE.Texture, extra: THREE.MeshStandardMaterialParameters = {}) => {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map, roughness: 0.8, ...extra }));
-  m.receiveShadow = true;
-  return m;
-};
 
 export function drawSky(c: CanvasRenderingContext2D, sky: Sky) {
   const [a, b] = { day: ['#7fc8f5', '#dff3ff'], rain: ['#8d9fb5', '#c6d2de'], snow: ['#b4c8de', '#eef4fa'], evening: ['#f59a6b', '#ffe0a8'], night: ['#3b4a86', '#8c8fc4'] }[sky];
@@ -51,8 +51,10 @@ export function drawSky(c: CanvasRenderingContext2D, sky: Sky) {
 export class Classroom implements Area {
   readonly group = new THREE.Group();
   readonly ox = 0;
-  readonly grid = new Grid(-7, -6, 14, 11.2);
+  readonly grid = new Grid(-7, -6, 14, 14.8);
   readonly spots = new Spots();
+  readonly stand = { x: 0, z: 6.2, yaw: Math.PI };
+  readonly bounds = { x0: -6.7, x1: 6.7, z0: -5.7, z1: 8.4 };
   readonly toys: Toy[] = [];
   readonly tableware = new THREE.Group();
   readonly beds = new THREE.Group();
@@ -68,38 +70,11 @@ export class Classroom implements Area {
     const { spots, grid } = this;
 
     // 바닥
-    const floorTex = painting(1024, 1024, (c) => {
-      for (let r = 0; r < 16; r++) {
-        let x = -((r * 173) % 200);
-        while (x < 1024) {
-          const w = 190 + ((x * 7 + r * 31) % 90 + 90) % 90;
-          const v = (((x * 13 + r * 57) % 17) + 17) % 17;
-          c.fillStyle = `hsl(${33 + (v % 4)},${58 + (v % 6)}%,${74 + (v % 7) * 0.9}%)`;
-          c.fillRect(x, r * 64, w, 64);
-          c.strokeStyle = 'rgba(150,100,50,.10)'; c.lineWidth = 1.5;
-          for (let k = 0; k < 4; k++) { c.beginPath(); c.moveTo(x, r * 64 + 9 + k * 15); c.bezierCurveTo(x + w / 3, r * 64 + 4 + k * 15, x + w / 1.5, r * 64 + 16 + k * 15, x + w, r * 64 + 9 + k * 15); c.stroke(); }
-          c.strokeStyle = 'rgba(130,85,45,.32)'; c.lineWidth = 2; c.strokeRect(x, r * 64, w, 64);
-          x += w;
-        }
-      }
-    });
-    floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
-    floorTex.repeat.set(3, 3);
-    const floor = flat(16, 18, floorTex, { roughness: 0.55 });
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, 0, 3);
+    const floor = woodFloor(14.4, 15.8);
+    floor.position.set(0, 0, 1.6);
     this.group.add(floor);
-
-    // 벽
-    const H = 3.6;
-    m.box(14.4, H, 0.2, CREAM, [0, H / 2, -6.1], 0.01);
-    m.box(0.2, H, 18, CREAM, [-7.1, H / 2, 2.8], 0.01);
-    m.box(0.2, H, 18, CREAM, [7.1, H / 2, 2.8], 0.01);
-    m.box(14, 0.95, 0.06, MINT, [0, 0.475, -5.98], 0.01);
-    for (const s of [-1, 1]) m.box(0.06, 0.95, 18, MINT, [s * 6.98, 0.475, 2.8], 0.01);
-    m.box(14, 0.07, 0.1, '#ffffff', [0, 0.97, -5.97], 0.02);
-    for (const s of [-1, 1]) m.box(0.1, 0.07, 18, '#ffffff', [s * 6.97, 0.97, 2.8], 0.02);
-    m.box(14, 0.12, 0.09, '#ffffff', [0, 0.06, -5.95], 0.02);
+    shell(this.group, { hw: 7, z0: -6, z1: 9.2, h: 3.6, wall: CREAM, low: MINT });
+    this.frontWall(m);
 
     // 창문
     this.skyTex = painting(512, 256, (c) => drawSky(c, 'day'));
@@ -163,6 +138,7 @@ export class Classroom implements Area {
       m.box(1.37, 0.03, 0.77, tops[i], [x, 0.525, z], 0.015);
       for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) m.put(tube(0.035, 0.028, 0.52, 12), '#fffaf0', [x + a * 0.56, 0.26, z + b * 0.27]);
       grid.block(x, z, 1.35, 0.75);
+      spots.add('hide', { x, z, yaw: 0, via: [x, z + 0.75], seat: true });
       const seats: [number, number, number][] = [[-0.36, -0.62, 0], [0.36, -0.62, 0], [-0.98, 0, Math.PI / 2], [0.98, 0, -Math.PI / 2]];
       for (const [dx, dz, yaw] of seats) {
         const cx = x + dx, cz = z + dz;
@@ -197,7 +173,7 @@ export class Classroom implements Area {
       const c = Math.ceil(i / 2) * (i % 2 ? 1 : -1) + (n % 2 ? 0 : -0.5); // 가운데부터
       const a = Math.PI + (c / n) * 2.5;
       const x = Math.sin(a) * r, z = 2.7 + Math.cos(a) * r * 0.86;
-      spots.add('mat', { x, z, yaw: Math.atan2(-x * 0.55, 4.8 - z) });
+      spots.add('mat', { x, z, yaw: 0 });
     }
     for (let i = 0; i < 24; i++) {
       const row = Math.floor(i / 8);
@@ -241,6 +217,33 @@ export class Classroom implements Area {
   setSky(sky: Sky) {
     drawSky((this.skyTex.image as HTMLCanvasElement).getContext('2d')!, sky);
     this.skyTex.needsUpdate = true;
+  }
+
+  /** 선생님 등 뒤의 벽: 칠판, 책상, 화분 */
+  private frontWall(m: Mason) {
+    this.grid.block(-4.6, 8.5, 1.5, 0.6);
+    const board = flat(4.4, 1.5, painting(1024, 350, (c) => {
+      c.fillStyle = '#3f7d68'; c.fillRect(0, 0, 1024, 350);
+      c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 7; c.lineCap = 'round';
+      c.beginPath(); c.arc(140, 120, 42, 0, 7); for (let i = 0; i < 8; i++) { const a = i * 0.785; c.moveTo(140 + Math.cos(a) * 58, 120 + Math.sin(a) * 58); c.lineTo(140 + Math.cos(a) * 80, 120 + Math.sin(a) * 80); } c.stroke();
+      c.strokeStyle = '#ffd98a'; c.beginPath(); c.moveTo(720, 260); c.lineTo(720, 160); c.lineTo(790, 100); c.lineTo(860, 160); c.lineTo(860, 260); c.closePath(); c.moveTo(775, 260); c.lineTo(775, 205); c.lineTo(808, 205); c.lineTo(808, 260); c.stroke();
+      c.strokeStyle = '#ffb3c4'; for (let i = 0; i < 4; i++) { const x = 330 + i * 90; c.beginPath(); c.arc(x, 200, 20, 0, 7); c.moveTo(x, 220); c.lineTo(x, 275); c.moveTo(x - 26, 242); c.lineTo(x + 26, 242); c.stroke(); }
+    }));
+    board.position.set(0, 1.85, 9.14); board.rotation.y = Math.PI;
+    this.group.add(board);
+    m.box(4.6, 0.1, 0.08, WOOD, [0, 2.64, 9.12], 0.02).box(4.6, 0.08, 0.16, WOOD, [0, 1.06, 9.08], 0.02);
+    m.box(1.5, 0.06, 0.6, WOOD, [-4.6, 0.74, 8.5], 0.03).box(1.4, 0.7, 0.05, '#fffaf0', [-4.6, 0.36, 8.3], 0.02);
+    m.put(tube(0.05, 0.04, 0.1), CORAL, [-4.1, 0.82, 8.5]).box(0.3, 0.05, 0.22, BLUE, [-4.8, 0.795, 8.5], 0.02).box(0.28, 0.05, 0.2, YELLOW, [-4.78, 0.845, 8.5], 0.02);
+    // 꽃 화분: 물을 줄 수 있다
+    for (let i = 0; i < 4; i++) {
+      const x = 2.2 + i * 0.42, z = -5.6;
+      m.put(tube(0.14, 0.1, 0.22), BRIGHT[(i + 1) % 5], [x, 0.11, z]).put(tube(0.014, 0.014, 0.34, 6), LEAF, [x, 0.36, z]);
+      for (let k = 0; k < 5; k++) m.put(ball(8), BRIGHT[i], [x + Math.sin(k * 1.257) * 0.06, 0.56 + Math.cos(k * 1.257) * 0.06, z + 0.02], { scale: 0.035 });
+      m.put(ball(8), '#fff3b8', [x, 0.56, z + 0.045], { scale: 0.03 });
+      this.spots.add('flower', { x, z: z + 0.68, yaw: Math.PI });
+    }
+    this.grid.block(2.83, -5.6, 1.6, 0.3);
+    this.spots.add('hide', { x: 6.45, z: 0.35, yaw: -0.6 }, { x: 6.5, z: 5.0, yaw: -0.8 }, { x: -6.5, z: 0.95, yaw: 1 }, { x: 3.75, z: -5.55, yaw: 0 }, { x: -4.1, z: -5.6, yaw: 0 }, { x: 6.6, z: -4.6, yaw: -0.5 }, { x: 5.2, z: -5.15, yaw: 0 }, { x: -6.55, z: -2.4, yaw: 1 });
   }
 
   private blockCorner(m: Mason) {

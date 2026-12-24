@@ -21,12 +21,20 @@ export function idle(game: Game, kid: Kid) {
     kid.queue = [{ go: () => game.claim(kid, 'chair', kid.id) }, { anim: 'eat', secs: between(10, 18), face: pick(['happy', 'joy', 'calm']) }, small('chair', between(1, 3), 'happy')];
     return;
   }
+  if (phase === 'lunch' && kid.area === game.cafe) {
+    // 다른 일을 하고 온 아이도 자리로 돌아와 앉는다.
+    kid.queue = [{ go: () => game.claim(kid, 'chair', kid.id) }, small('chair', between(4, 8), 'happy')];
+    return;
+  }
   if (phase === 'meeting' || phase === 'arrive') {
     kid.lookAt = Math.random() < 0.3 ? game.nearest(kid) : null;
     kid.queue = [{ go: () => game.claim(kid, 'mat', kid.id) }, small(Math.random() < 0.2 ? 'sitWiggle' : 'sit', between(3, 8), pick(['calm', 'happy']))];
     return;
   }
   if (kid.area === game.yard) return outside(game, kid);
+  if (kid.area === game.gym) return inGym(game, kid);
+  if (kid.area === game.cafe) return inCafe(game, kid);
+  if (kid.area !== game.room) { kid.queue = [small('stand', 2)]; return; }
 
   const r = Math.random();
   const buddy = game.kids.find((k) => k.name === kid.nature.buddy);
@@ -50,6 +58,20 @@ export function idle(game: Game, kid: Kid) {
   } else {
     kid.queue = [{ go: () => game.wander(kid), run: kid.nature.active > 0.75 && Math.random() < 0.3 }, small(pick(['stand', 'stretch', 'model', 'wave', 'stand']), 2.4, 'happy')];
   }
+}
+
+function inGym(game: Game, kid: Kid) {
+  const r = Math.random();
+  kid.lookAt = null;
+  if (r < 0.5) kid.queue = [{ go: () => game.wander(kid), run: true, face: 'joy' }, { go: () => game.wander(kid), run: true, face: 'joy' }, { anim: pick(['jack', 'cheer', 'bunny', 'hoop']), secs: between(2, 4), face: 'joy' }];
+  else if (r < 0.7) kid.queue = [{ go: () => game.claim(kid, 'stage') }, { anim: pick(['model', 'tada', 'sing', 'wave']), secs: between(3, 6), face: 'joy' }];
+  else if (r < 0.85) kid.queue = [{ go: () => game.claim(kid, 'mat') }, { anim: 'sit', secs: between(4, 8), face: 'happy' }];
+  else kid.queue = [{ go: () => game.wander(kid) }, { anim: pick(['stretch', 'armCircle', 'sideBend', 'talk']), secs: 3, face: 'happy' }];
+}
+function inCafe(game: Game, kid: Kid) {
+  kid.lookAt = Math.random() < 0.5 ? game.nearest(kid) : null;
+  if (Math.random() < 0.65) kid.queue = [{ go: () => game.claim(kid, 'chair', kid.id) }, { anim: 'chair', secs: between(6, 14), face: 'happy' }];
+  else kid.queue = [{ go: () => game.wander(kid) }, { anim: pick(['talk', 'stand', 'wave']), secs: 3, face: 'happy' }];
 }
 
 function outside(game: Game, kid: Kid) {
